@@ -1,26 +1,29 @@
-import React from 'react';
-import logo from './logo.svg';
-import './App.css';
+import React from 'react'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { GoogleDataProvider } from './components/GoogleDataProvider/GoogleDataProvider'
+import { MainPage } from './components/MainPage'
+import { ProductsTable } from './components/ProductsTable'
+import { ROUTES } from './constansts'
+import './App.css'
 
-function App() {
-  return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.tsx</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
-    </div>
-  );
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: (
+      <GoogleDataProvider>
+        <MainPage />
+      </GoogleDataProvider>
+    ),
+    children: [
+      {
+        path: ROUTES.products,
+        element: <ProductsTable />,
+      },
+    ],
+  },
+])
+const App = () => {
+  return <RouterProvider router={router} />
 }
 
-export default App;
+export default App

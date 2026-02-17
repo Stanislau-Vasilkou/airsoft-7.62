@@ -1,19 +1,23 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import './index.css';
-import App from './App';
-import reportWebVitals from './reportWebVitals';
+import { App as AntdApp } from 'antd'
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import App from './App'
+import { IndexedDbProvider } from './providers/IndexedDbProvider'
+import { UserConfigProvider } from './providers/UserConfigProvider'
+import { MessageApiProvider } from './services/antd-message-service'
+import './index.css'
 
-const root = ReactDOM.createRoot(
-  document.getElementById('root') as HTMLElement
-);
+const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
+
 root.render(
   <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
-
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-reportWebVitals();
+    <AntdApp>
+      <MessageApiProvider />
+      <UserConfigProvider>
+        <IndexedDbProvider>
+          <App />
+        </IndexedDbProvider>
+      </UserConfigProvider>
+    </AntdApp>
+  </React.StrictMode>,
+)
