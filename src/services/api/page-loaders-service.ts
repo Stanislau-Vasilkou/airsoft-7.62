@@ -19,11 +19,14 @@ const axiosConfig: AxiosRequestConfig = {
 }
 
 const instance = axios.create(axiosConfig)
+export type ProductsPageResult = {
+  products: Product[]
+  failedPage?: number
+}
 
 instance.interceptors.response.use(
   (response) => response.data,
   (err) => {
-    messageApi.error(err.response.message)
     return Promise.reject(err.response)
   },
 )
@@ -32,7 +35,7 @@ export const getAllPaginatedProductsDataFromPage = async (
   path: string,
   page = 1,
   acc: Product[] = [],
-): Promise<Product[]> => {
+): Promise<ProductsPageResult> => {
   try {
     const response = await instance.get<string, string>(path + '/', {
       params: {
@@ -48,14 +51,14 @@ export const getAllPaginatedProductsDataFromPage = async (
     if (parsedProduct?.length) {
       acc.push(...parsedProduct)
       if (parsedProduct.length === 30) {
-        await getAllPaginatedProductsDataFromPage(path, page + 1, acc)
+        return await getAllPaginatedProductsDataFromPage(path, page + 1, acc)
       }
     }
 
-    return acc
+    return { products: acc }
   } catch (err) {
-    console.error(`Ошибка при запросе к странице: ${page}`, err)
-    return acc
+    messageApi.error(`Ошибка при запросе к странице ${page} категории ${path}`)
+    return { products: acc, failedPage: page }
   }
 }
 
@@ -69,19 +72,18 @@ export const getProductDetailsFromPage = async (
 
     return parseProductDetailsData(document)
   } catch (err) {
-    console.error(`Ошибка при запросе к продукту id: ${id}:`, err)
+    messageApi.error(`Ошибка при запросе к продукту id: ${id}`)
   }
 }
 
 export const getCategoriesFromPage = async (): Promise<Category[] | void> => {
   try {
     const response = await instance.get<string, string>('')
-
     const parser = new DOMParser()
     const document = parser.parseFromString(response, 'text/html')
 
     return parseCategories(document)
   } catch (err) {
-    console.error(`Ошибка при получении каталога товаров`, err)
+    messageApi.error(`Ошибка при получении каталога товаров`)
   }
 }

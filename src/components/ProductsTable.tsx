@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Flex,
   message,
@@ -14,14 +15,18 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useLocation } from 'react-router'
+import { useSearchParams } from 'react-router-dom'
+import { ROUTES } from '../constansts'
 import { useProductDBStore } from '../hooks/db/useProductDBStore'
 import { useProductTableColumns } from '../hooks/useProductTableColumns'
-import { Product } from '../models/types'
+import { Product, QueryParams } from '../models/types'
 import { IndexedDbContext } from '../providers/IndexedDbProvider'
-import { ProductCard } from './ProductCard'
+import { BreadcrumbsWrapper } from './Breadcrumbs/BreadcrumbsWrapper'
+import { ProductCard, ProductCardRef } from './ProductCard'
 
 export const ProductsTable: FC = () => {
   const [messageApi, contextHolder] = message.useMessage()
@@ -29,32 +34,59 @@ export const ProductsTable: FC = () => {
   const db = useContext(IndexedDbContext)
   const [products, setProducts] = useState<Product[]>([])
   const [editedProduct, setEditedProduct] = useState<Product>({} as Product)
+  const productCardRef = useRef<ProductCardRef>(null)
+  const [searchParams] = useSearchParams()
+  const searchTerm = searchParams.get(QueryParams.SEARCH)?.trim() || ''
+  const searchByArticle =
+    searchParams.get(QueryParams.SEARCH_BY_ARTICLE) === 'true'
+  const invalidCategoryPaths = searchParams.getAll(QueryParams.CATEGORIES)
+  const invalidCategoryPathsKey = invalidCategoryPaths.join('|')
 
   const { pathname } = useLocation()
 
-  const { findAllByCategoryPath, addProduct, getProduct } =
-    useProductDBStore(db)
+  const {
+    findAllByCategoryPath,
+    addProduct,
+    getProduct,
+    getAllProducts,
+    findAllBySearchTerm,
+  } = useProductDBStore(db)
 
   const loadProducts = async () => {
     setLoading(true)
-    const storedProduct = await findAllByCategoryPath(pathname)
+    const storedProduct =
+      pathname === ROUTES.invalidProducts
+        ? (await getAllProducts()).filter(
+            ({ article, path, price }) =>
+              (!invalidCategoryPaths.length ||
+                invalidCategoryPaths.includes(path)) &&
+              (!article?.trim() || !price?.trim()),
+          )
+        : searchTerm.length
+          ? await findAllBySearchTerm(searchTerm, searchByArticle)
+          : await findAllByCategoryPath(pathname)
     setProducts(storedProduct)
     setLoading(false)
   }
 
   useEffect(() => {
     loadProducts()
-  }, [pathname])
+  }, [pathname, searchTerm, searchByArticle, invalidCategoryPathsKey])
 
   const handleViewProductClick = (product: Product) => () => {
     setEditedProduct(product)
   }
 
   const handleSaveEditedProduct = async (data: {
+    article: string
     details: Required<Product>['details']
   }) => {
     setLoading(true)
-    await addProduct({ ...editedProduct, details: data.details })
+    await addProduct({
+      ...editedProduct,
+      article: data.article.trim(),
+      details: data.details,
+    })
     await loadProducts()
     message.info('Данные по продукту обновлены')
     setEditedProduct({} as Product)
@@ -95,9 +127,15 @@ export const ProductsTable: FC = () => {
     onView: handleViewProductClick,
     onDelete: handleDeleteProductClick,
     onRepair: handleRepairProductClick,
+    searchTerm,
   })
 
   const handleCloseProductModal = () => {
+    if (!productCardRef.current?.validateArticle()) {
+      messageApi.warning('Заполните артикул перед закрытием')
+      return
+    }
+
     setEditedProduct({} as Product)
   }
 
@@ -114,13 +152,14 @@ export const ProductsTable: FC = () => {
         columns: columns,
         dataSource: products,
         loading,
+        scroll: { y: 'calc(100vh - 400px)' },
         style: { width: '100%', height: '100%' },
         pagination:
           products.length > 10
             ? {
                 pageSize: 10,
                 total: products?.length,
-                placement: ['topStart'],
+                placement: ['bottomEnd'],
                 showTotal: (total) => `Всего ${total} ед.`,
               }
             : false,
@@ -134,16 +173,20 @@ export const ProductsTable: FC = () => {
         key: 'active',
         label: 'Активные',
         disabled: !activeProducts.length,
-        children: <Table<Product> {...getTableCommonProps(activeProducts)} />,
+        children: (
+          <Flex vertical style={{ height: '100%', minHeight: 0 }}>
+            <Table<Product> {...getTableCommonProps(activeProducts)} />
+          </Flex>
+        ),
       },
       {
         key: 'deleted',
         label: 'Удаленные',
         disabled: !deletedProducts.length,
         children: (
-          <Flex vertical>
+          <Flex vertical style={{ height: '100%', minHeight: 0 }}>
             <Button onClick={handleRestoreDeletedProducts}>
-              Восстановить удаленные
+              Восстановить все записи
             </Button>
             <Table<Product> {...getTableCommonProps(deletedProducts)} />
           </Flex>
@@ -159,12 +202,34 @@ export const ProductsTable: FC = () => {
   )
 
   return (
-    <>
+    <Flex vertical style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
+      <BreadcrumbsWrapper />
       {contextHolder}
-      <Tabs defaultActiveKey="active" items={items} key={pathname} />
+      {pathname === ROUTES.invalidProducts && (
+        <Alert
+          type="warning"
+          showIcon
+          message="Здесь выведены записи, в которых отсутствует артикул. Заполните артикулы товаров, чтобы продолжить работу"
+          description={
+            products.some(
+              ({ article, price }) => article?.trim() && !price?.trim(),
+            )
+              ? 'Также здесь показаны записи без цены.'
+              : undefined
+          }
+          style={{ marginBottom: 16 }}
+        />
+      )}
+      <Tabs
+        defaultActiveKey="active"
+        items={items}
+        key={pathname}
+        style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
+      />
       <Modal
         title={editedProduct?.title}
-        width={1000}
+        height="100vh"
+        width={1200}
         open={Boolean(editedProduct.id)}
         closable
         onCancel={handleCloseProductModal}
@@ -172,10 +237,11 @@ export const ProductsTable: FC = () => {
         destroyOnHidden
       >
         <ProductCard
+          ref={productCardRef}
           product={editedProduct}
           onSubmit={handleSaveEditedProduct}
         />
       </Modal>
-    </>
+    </Flex>
   )
 }

@@ -1,4 +1,4 @@
-import { Flex, Modal, Progress, Spin, Typography } from 'antd'
+import { Flex, Modal, Progress, Typography } from 'antd'
 import React, { FC } from 'react'
 
 const getPercent = (count: number, countEx: number) =>
@@ -13,18 +13,34 @@ type Props = {
   show: boolean
   categoriesCount: number
   categoriesCountEx: number
+  failedCategoriesCount: number
+  failedCategoriesExecuted: number
   productDetailsCount: number
   productDetailsCountEx: number
+  productDetailsLabel?: string
+  duplicateProductsCount: number
+  failedRequestsCount: number
+  failedRequestsExecuted: number
   isSaveDbLoading: boolean
+  saveCount: number
+  saveCountExecuted: number
 }
 
 export const ParseProductsProgressModal: FC<Props> = ({
   show,
   categoriesCount,
   categoriesCountEx,
+  failedCategoriesCount,
+  failedCategoriesExecuted,
   productDetailsCount,
   productDetailsCountEx,
+  productDetailsLabel = 'Загрузка информации о продуктах',
+  duplicateProductsCount,
+  failedRequestsCount,
+  failedRequestsExecuted,
   isSaveDbLoading,
+  saveCount,
+  saveCountExecuted,
 }) => {
   return (
     <Modal open={show} closable={false} footer={null} destroyOnHidden>
@@ -41,9 +57,27 @@ export const ParseProductsProgressModal: FC<Props> = ({
           </Flex>
         )}
 
+        {failedCategoriesCount > 0 && (
+          <Flex gap={8} vertical>
+            <Text strong>Повторная загрузка страниц категорий</Text>
+            <Progress
+              percent={getPercent(
+                failedCategoriesCount,
+                failedCategoriesExecuted,
+              )}
+              format={getFormat(
+                failedCategoriesCount,
+                failedCategoriesExecuted,
+              )}
+              showInfo
+              size={[300, 20]}
+            />
+          </Flex>
+        )}
+
         {productDetailsCount > 0 && (
           <Flex gap={8} vertical>
-            <Text strong>Загрузка информации о продуктах</Text>
+            <Text strong>{productDetailsLabel}</Text>
             <Progress
               percent={getPercent(productDetailsCount, productDetailsCountEx)}
               format={getFormat(productDetailsCount, productDetailsCountEx)}
@@ -53,10 +87,35 @@ export const ParseProductsProgressModal: FC<Props> = ({
           </Flex>
         )}
 
-        <Spin
-          spinning={isSaveDbLoading}
-          tip={<Text strong>Сохранение данных в базу...</Text>}
-        />
+        {duplicateProductsCount > 0 && (
+          <Text>
+            {`Повторных карточек с одинаковым ID: ${duplicateProductsCount}. Каждый товар сохраняется один раз.`}
+          </Text>
+        )}
+
+        {failedRequestsCount > 0 && (
+          <Flex gap={8} vertical>
+            <Text strong>Догрузка ошибочных запросов</Text>
+            <Progress
+              percent={getPercent(failedRequestsCount, failedRequestsExecuted)}
+              format={getFormat(failedRequestsCount, failedRequestsExecuted)}
+              showInfo
+              size={[300, 20]}
+            />
+          </Flex>
+        )}
+
+        {isSaveDbLoading && (
+          <Flex gap={8} vertical>
+            <Text strong>Сохранение товаров в базу данных</Text>
+            <Progress
+              percent={saveCount ? getPercent(saveCount, saveCountExecuted) : 0}
+              format={getFormat(saveCount, saveCountExecuted)}
+              showInfo
+              size={[300, 20]}
+            />
+          </Flex>
+        )}
       </Flex>
     </Modal>
   )

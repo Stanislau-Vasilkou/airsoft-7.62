@@ -1,22 +1,39 @@
-import { Button, Flex, message, Typography } from 'antd'
-import React, { FC, useContext } from 'react'
+import { DownOutlined, InfoCircleOutlined } from '@ant-design/icons'
+import {
+  Button,
+  Dropdown,
+  Flex,
+  message,
+  Modal,
+  Tooltip,
+  Typography,
+} from 'antd'
+import dayjs from 'dayjs'
+import React, { FC, useContext, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import * as XLSX from 'xlsx'
-import { MIME_TYPES } from '../../constansts'
+import { MIME_TYPES, ROUTES } from '../../constansts'
 import { useCategoryDBStore } from '../../hooks/db/useCategoryDBStore'
+import { useDbBackup } from '../../hooks/db/useDbBackup'
 import { useProductDBStore } from '../../hooks/db/useProductDBStore'
+import { useDownloadProductsDetails } from '../../hooks/useDownloadProductsDetails'
 import { useDownloadProductsInCategory } from '../../hooks/useDownloadProductsInCategory'
-import { Product } from '../../models/types'
+import { Product, QueryParams, UserConfig } from '../../models/types'
 import { IndexedDbContext } from '../../providers/IndexedDbProvider'
 import { UserConfigContext } from '../../providers/UserConfigProvider'
 import {
   createDriveFolder,
+  getDriveFileById,
+  getLastModifiedFileInFolder,
   updateFileInDrive,
+  uploadFileToDrive,
 } from '../../services/api/google-drive-service'
-import {
-  getCategoriesFromPage,
-  getProductDetailsFromPage,
-} from '../../services/api/page-loaders-service'
+import { getCategoriesFromPage } from '../../services/api/page-loaders-service'
+import { userConfigService } from '../../services/localStorage-service'
 import { createProductsExcelFile } from '../../utils'
+import { getExcelColumns } from '../../utils/excel-config'
+import { prepareProductsUpdate } from '../../utils/products-update'
+import { ParseProductsProgressModal } from '../ParseProductsProgressModal'
 
 type Props = {
   selectedCategories: string[]
@@ -28,21 +45,45 @@ export const ActionButtonsGroup: FC<Props> = ({
   onChangeDbData,
 }) => {
   const [messageApi, messageContext] = message.useMessage()
+  const [isInvalidProductsModalOpen, setIsInvalidProductsModalOpen] =
+    useState(false)
+  const [pendingExportAction, setPendingExportAction] = useState<
+    'upload' | 'export' | null
+  >(null)
+  const [isUpdating, setIsUpdating] = useState(false)
+  const [isSaveDbLoading, setIsSaveDbLoading] = useState(false)
+  const [saveCount, setSaveCount] = useState(0)
+  const [saveCountExecuted, setSaveCountExecuted] = useState(0)
+  const updateInProgress = useRef(false)
   const userConfig = useContext(UserConfigContext)
+  const navigate = useNavigate()
 
   const db = useContext(IndexedDbContext)
 
   const { addCategory } = useCategoryDBStore(db)
 
-  const {
-    getAllProducts,
-    addProduct,
-    getProduct,
-    deleteProduct,
-    findAllByCategoryPath,
-  } = useProductDBStore(db)
+  const { getAllProducts, addProducts, findAllByCategoryPath } =
+    useProductDBStore(db)
 
-  const { getProductsListByCategories } = useDownloadProductsInCategory()
+  const {
+    getProductsListByCategories,
+    count: categoriesCount,
+    countExecuted: categoriesCountEx,
+    failedRequestsCount: failedCategoriesCount,
+    failedRequestsExecuted: failedCategoriesExecuted,
+    resetData: resetCategoriesCounter,
+  } = useDownloadProductsInCategory()
+  const {
+    getProductsDetailsList,
+    count: productDetailsCount,
+    countExecuted: productDetailsCountEx,
+    failedRequestsCount,
+    failedRequestsExecuted,
+    duplicateCount,
+    resetData: resetProductDetailsCounter,
+  } = useDownloadProductsDetails()
+
+  const { createBackupFile, restoreFromBackup } = useDbBackup(db)
 
   const getActiveProducts = async () => {
     const data: Product[] = []
@@ -51,6 +92,82 @@ export const ActionButtonsGroup: FC<Props> = ({
       data.push(...products.filter(({ deleted }) => !deleted))
     }
     return data
+  }
+
+  const hasInvalidExportData = async () => {
+    const products = await getActiveProducts()
+    return products.some(
+      ({ article, price }) => !article?.trim() || !price?.trim(),
+    )
+  }
+
+  const createBackupFolderInGoogleDrive = async () => {
+    const key = 'folder'
+    const { googleFolderId, googleBackupFolderId } =
+      userConfigService.obtain() || userConfig
+    let backupFolderId = googleBackupFolderId
+    try {
+      messageApi.open({
+        key,
+        type: 'loading',
+        content: 'Создаем резервную версию списка товаров...',
+      })
+      if (!backupFolderId) {
+        const resp = await createDriveFolder('backup', googleFolderId)
+        if (resp?.id) {
+          userConfigService.store({
+            ...(userConfigService.obtain() as UserConfig),
+            googleBackupFolderId: resp.id,
+          })
+          backupFolderId = resp?.id
+        }
+      }
+      if (!backupFolderId) {
+        throw new Error('Не создана резервная папка в Google Drive')
+      }
+    } catch (e) {
+      messageApi.open({
+        key,
+        type: 'error',
+        content: 'Ошибка создания резервной папки',
+      })
+      throw e
+    }
+    return backupFolderId
+  }
+
+  const handleUploadBackupToGoogleDrive = async () => {
+    const key = 'backup'
+    messageApi.open({
+      key,
+      type: 'loading',
+      content: 'Сохраняем файл в Google Drive...',
+    })
+    try {
+      const backupFolderId = await createBackupFolderInGoogleDrive()
+      const backup = await createBackupFile()
+
+      const blob = new Blob([backup], {
+        type: MIME_TYPES.json,
+      })
+      await uploadFileToDrive(
+        blob,
+        backupFolderId,
+        `${dayjs().format('DD-MM-YYYY-HH-mm')}.json`,
+      )
+      messageApi.open({
+        key,
+        type: 'success',
+        content: 'Резервный файл успешно загружен',
+        duration: 5,
+      })
+    } catch (err) {
+      messageApi.open({
+        key,
+        type: 'error',
+        content: 'Ошибка загрузки резервного файла',
+      })
+    }
   }
 
   const handleUploadToGoogleDrive = async () => {
@@ -63,7 +180,8 @@ export const ActionButtonsGroup: FC<Props> = ({
         duration: 0,
       })
       const data = await getActiveProducts()
-      const workbook = createProductsExcelFile(data, userConfig)
+      const columns = await getExcelColumns(db)
+      const workbook = createProductsExcelFile(data, userConfig, columns)
       const wbout = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })
       const blob = new Blob([wbout], {
         type: MIME_TYPES.xlsx,
@@ -79,94 +197,114 @@ export const ActionButtonsGroup: FC<Props> = ({
         content: 'Файл успешно загружен',
         duration: 5,
       })
+      await handleUploadBackupToGoogleDrive()
     } catch (err) {
-      messageApi.error('Ошибка загрузки файла')
-    } finally {
-      messageApi.destroy(key)
+      messageApi.open({
+        key,
+        type: 'error',
+        content: 'Ошибка загрузки файла',
+      })
     }
   }
 
   const handleUpdatePrices = async () => {
-    const storedProducts = await getAllProducts()
-
-    if (!storedProducts.length) {
-      messageApi.info(`У Вас нет сохраненных записей`)
+    if (updateInProgress.current) {
       return
     }
-    const key = 'updloading'
-
-    messageApi.open({
-      key,
-      type: 'loading',
-      content: 'Обновляем цены...',
-      duration: 0,
-    })
+    updateInProgress.current = true
+    setIsUpdating(true)
+    let hasChanges = false
+    let savedCount = 0
+    let totalCount = 0
     try {
-      const categories = new Set(storedProducts.map(({ path }) => path))
-
-      let addedRecordsCount = 0
-      let deletedRecordsCount = 0
-      let updatedRecordsCount = 0
-
-      const productsList = await getProductsListByCategories(
-        Array.from(categories),
-      )
-      const products = productsList.flat()
-      const productIds = products.map(({ id }) => id)
-
-      for (const storedProduct of storedProducts) {
-        if (!productIds.includes(storedProduct.id)) {
-          await deleteProduct(storedProduct.id)
-          deletedRecordsCount += 1
-        }
+      const storedProducts = await getAllProducts()
+      if (!storedProducts.length) {
+        messageApi.info('У Вас нет сохраненных записей')
+        return
       }
 
-      for (const product of products) {
-        const storedProduct = await getProduct(product.id)
+      const paths = Array.from(new Set(storedProducts.map(({ path }) => path)))
+      const results = await getProductsListByCategories(paths)
+      const { updatedProducts, newProducts, deletedProducts, failedPaths } =
+        prepareProductsUpdate(storedProducts, paths, results)
+      const detailsResult = await getProductsDetailsList(newProducts)
 
-        if (storedProduct?.id) {
-          const updatedProduct: Product = {
-            ...storedProduct,
-            price: product.price,
-          }
-          await addProduct(updatedProduct)
-          updatedRecordsCount += 1
-        } else {
-          const productDetails = await getProductDetailsFromPage(product.id)
-          const createdProduct: Product = {
-            ...product,
-            ...productDetails,
-          }
-          await addProduct(createdProduct)
-          addedRecordsCount += 1
-        }
-      }
+      const productsToSave = [
+        ...updatedProducts,
+        ...detailsResult.products,
+        ...deletedProducts,
+      ]
+      totalCount = productsToSave.length
+      setSaveCount(totalCount)
+      setSaveCountExecuted(0)
+      setIsSaveDbLoading(true)
+      await addProducts(productsToSave, (count) => {
+        savedCount = count
+        hasChanges = true
+        setSaveCountExecuted(count)
+      })
+
       messageApi.open({
-        key,
-        type: 'success',
+        type:
+          failedPaths.size || detailsResult.failedIds.length
+            ? 'warning'
+            : 'success',
         content: (
           <Flex vertical>
-            <Typography.Text>{`Обновлено ${updatedRecordsCount} записей`}</Typography.Text>
-            <Typography.Text>{`Добавлено ${addedRecordsCount} новых записей`}</Typography.Text>
-            <Typography.Text>{`Удалено ${deletedRecordsCount} записей`}</Typography.Text>
+            <Typography.Text>{`Обновлено ${updatedProducts.length} записей`}</Typography.Text>
+            <Typography.Text>{`Добавлено ${detailsResult.products.length} новых записей`}</Typography.Text>
+            <Typography.Text>{`Удалено ${deletedProducts.length} записей`}</Typography.Text>
+            {failedPaths.size > 0 && (
+              <Typography.Text>
+                {`Не полностью загружено категорий: ${failedPaths.size}. Отсутствующие товары в них не удалены.`}
+              </Typography.Text>
+            )}
+            {detailsResult.failedIds.length > 0 && (
+              <Typography.Text>
+                {`Не удалось загрузить детали новых товаров: ${detailsResult.failedIds.length}.`}
+              </Typography.Text>
+            )}
           </Flex>
         ),
         duration: 8,
       })
     } catch (err) {
-      messageApi.error('Ошибка обновления деталей по продуктам')
+      console.error(err)
+      messageApi.error(
+        savedCount
+          ? `Ошибка обновления товаров и цен. Сохранено ${savedCount} из ${totalCount}.`
+          : 'Ошибка обновления товаров и цен',
+      )
+    } finally {
+      if (hasChanges) {
+        onChangeDbData()
+      }
+      setIsSaveDbLoading(false)
+      setSaveCount(0)
+      setSaveCountExecuted(0)
+      setIsUpdating(false)
+      resetCategoriesCounter()
+      resetProductDetailsCounter()
+      updateInProgress.current = false
     }
   }
 
   const handleExportDataToExcelFile = async () => {
-    const data = await getActiveProducts()
-
-    const workbook = createProductsExcelFile(data, userConfig)
-
-    XLSX.writeFile(workbook, userConfig.excelFileName)
-    messageApi.info(
-      `📊 Экспортировано ${data.length} товаров в ${userConfig.excelFileName}`,
-    )
+    try {
+      const data = await getActiveProducts()
+      const columns = await getExcelColumns(db)
+      const workbook = createProductsExcelFile(data, userConfig, columns)
+      XLSX.writeFile(workbook, userConfig.excelFileName + '.xlsx', {
+        type: 'array',
+        bookType: 'xlsx',
+      })
+      messageApi.info(
+        `📊 Экспортировано ${data.length} товаров в ${userConfig.excelFileName}`,
+      )
+    } catch (error) {
+      console.error(error)
+      messageApi.error('Ошибка экспорта Excel файла')
+    }
   }
 
   const handleGetCategoriesFromPage = async () => {
@@ -182,58 +320,223 @@ export const ActionButtonsGroup: FC<Props> = ({
   }
 
   const handleUploadToGoogleDriveClick = async () => {
+    if (await hasInvalidExportData()) {
+      setPendingExportAction('upload')
+      setIsInvalidProductsModalOpen(true)
+      return
+    }
+
     await handleUploadToGoogleDrive()
   }
+
+  const handleExportDataToExcelFileClick = async () => {
+    if (await hasInvalidExportData()) {
+      setPendingExportAction('export')
+      setIsInvalidProductsModalOpen(true)
+      return
+    }
+
+    await handleExportDataToExcelFile()
+  }
+
+  const handleContinueInvalidExport = async () => {
+    const action = pendingExportAction
+    setPendingExportAction(null)
+    setIsInvalidProductsModalOpen(false)
+
+    if (action === 'upload') {
+      await handleUploadToGoogleDrive()
+    }
+
+    if (action === 'export') {
+      await handleExportDataToExcelFile()
+    }
+  }
+
+  const handleFixInvalidProducts = () => {
+    const params = new URLSearchParams()
+    selectedCategories.forEach((category) => {
+      params.append(QueryParams.CATEGORIES, category)
+    })
+    setPendingExportAction(null)
+    setIsInvalidProductsModalOpen(false)
+    navigate(`${ROUTES.invalidProducts}?${params.toString()}`)
+  }
+
+  const handleUpdateDbFromGoogleDriveState = async () => {
+    const key = 'backup_restore'
+    try {
+      messageApi.open({
+        key,
+        type: 'loading',
+        content: 'Поиск резервного файла',
+      })
+      const fileId = await getLastModifiedFileInFolder(
+        (userConfigService.obtain() || userConfig).googleBackupFolderId,
+      )
+      if (fileId) {
+        const backup = await getDriveFileById(fileId)
+        await restoreFromBackup(backup)
+        messageApi.open({
+          key,
+          type: 'info',
+          content: 'Получены данные о товарах из резервного файла',
+        })
+        location.reload()
+      } else {
+        messageApi.open({
+          key,
+          type: 'warning',
+          content: 'Резервный файл не обнаружен',
+        })
+      }
+    } catch (err) {
+      messageApi.open({
+        key,
+        type: 'error',
+        content: 'Ошибка при получении резервного файла',
+      })
+    }
+  }
+
+  const handleValidateProducts = () => {
+    navigate(ROUTES.invalidProducts)
+  }
+
+  const selectedCategoriesMenuItems = [
+    {
+      key: 'upload-to-google-drive',
+      label: (
+        <Tooltip title="Формирует Excel-файл из активных товаров выбранных категорий, заменяет им настроенный файл в Google Drive и создает резервную копию данных.">
+          Выгрузить в Google Drive
+        </Tooltip>
+      ),
+      onClick: handleUploadToGoogleDriveClick,
+    },
+    {
+      key: 'export-to-excel',
+      label: (
+        <Tooltip title="Формирует и скачивает Excel-файл только с активными товарами выбранных категорий. Удаленные товары и товары из других категорий в экспорт не попадают.">
+          Экспортировать в Excel файл
+        </Tooltip>
+      ),
+      onClick: handleExportDataToExcelFileClick,
+    },
+  ]
 
   return (
     <Flex vertical gap={10} style={{ width: '100%' }}>
       {messageContext}
+      <ParseProductsProgressModal
+        show={isUpdating}
+        categoriesCount={categoriesCount}
+        categoriesCountEx={categoriesCountEx}
+        failedCategoriesCount={failedCategoriesCount}
+        failedCategoriesExecuted={failedCategoriesExecuted}
+        productDetailsCount={productDetailsCount}
+        productDetailsCountEx={productDetailsCountEx}
+        duplicateProductsCount={duplicateCount}
+        productDetailsLabel="Загрузка информации о новых товарах"
+        failedRequestsCount={failedRequestsCount}
+        failedRequestsExecuted={failedRequestsExecuted}
+        isSaveDbLoading={isSaveDbLoading}
+        saveCount={saveCount}
+        saveCountExecuted={saveCountExecuted}
+      />
       <Button
         onClick={handleGetCategoriesFromPage}
         type="primary"
         block
         size="large"
       >
-        Получить/Обновить список категорий
+        <Flex align="center" justify="space-between" gap={8}>
+          Получить/Обновить список категорий с 7.62
+          <Tooltip title="Загружает актуальный список категорий с сайта 7.62, сохраняет его в локальной базе и обновляет дерево категорий в приложении.">
+            <InfoCircleOutlined />
+          </Tooltip>
+        </Flex>
       </Button>
       <Button
-        onClick={() => createDriveFolder('backup', userConfig.googleFolderId)}
+        onClick={handleUpdateDbFromGoogleDriveState}
         type="primary"
         block
         size="large"
       >
-        Папка
+        <Flex align="center" justify="space-between" gap={8}>
+          Синхронизация состояния с Google Drive
+          <Tooltip title="Находит последний резервный файл в Google Drive, восстанавливает из него товары и категории, а затем перезагружает приложение для отображения восстановленных данных.">
+            <InfoCircleOutlined />
+          </Tooltip>
+        </Flex>
+      </Button>
+      <Button onClick={handleUpdatePrices} type="primary" block size="large">
+        <Flex align="center" justify="space-between" gap={8}>
+          Обновить товары и цены
+          <Tooltip title="Повторно загружает товары из всех сохраненных категорий: обновляет цены, добавляет новые товары с подробностями и удаляет товары, которых больше нет на сайте.">
+            <InfoCircleOutlined />
+          </Tooltip>
+        </Flex>
+      </Button>
+      <Button
+        onClick={handleValidateProducts}
+        type="primary"
+        block
+        size="large"
+      >
+        <Flex align="center" justify="space-between" gap={8}>
+          Проверить правильность заполнения
+          <Tooltip title="Показывает товары, у которых отсутствует цена или артикул.">
+            <InfoCircleOutlined />
+          </Tooltip>
+        </Flex>
       </Button>
 
-      {selectedCategories.length > 0 && (
-        <>
+      <Modal
+        open={isInvalidProductsModalOpen}
+        title="Нужно исправить данные"
+        onCancel={() => {
+          setPendingExportAction(null)
+          setIsInvalidProductsModalOpen(false)
+        }}
+        footer={[
           <Button
-            onClick={handleUpdatePrices}
-            type="primary"
-            block
-            size="large"
+            key="cancel"
+            onClick={() => {
+              setPendingExportAction(null)
+              setIsInvalidProductsModalOpen(false)
+            }}
           >
-            Обновить товары и цены
-          </Button>
+            Отмена
+          </Button>,
           <Button
-            onClick={handleUploadToGoogleDriveClick}
-            block
+            key="fix"
             type="primary"
-            size="large"
-            style={{ marginTop: 16 }}
+            onClick={() => {
+              handleFixInvalidProducts()
+            }}
           >
-            Выгрузить в Google Drive
-          </Button>
+            Исправить
+          </Button>,
+          <Button key="continue" onClick={handleContinueInvalidExport}>
+            Все равно импортировать
+          </Button>,
+        ]}
+      >
+        <Typography.Text>
+          В таблице экспорта есть записи без артикула или цены. Исправьте их
+          перед выгрузкой данных.
+        </Typography.Text>
+      </Modal>
 
-          <Button
-            onClick={handleExportDataToExcelFile}
-            type="primary"
-            block
-            size="large"
-          >
-            Экспортировать в Excel файл
+      {selectedCategories.length > 0 && (
+        <Dropdown menu={{ items: selectedCategoriesMenuItems }}>
+          <Button type="primary" block size="large">
+            <Flex align="center" justify="space-between" gap={8}>
+              Действия с выбранными категориями
+              <DownOutlined />
+            </Flex>
           </Button>
-        </>
+        </Dropdown>
       )}
     </Flex>
   )

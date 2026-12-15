@@ -6,7 +6,9 @@ import {
   SELECTORS,
 } from '../constansts'
 import {
+  BackupFile,
   Category,
+  ExcelColumn,
   FlattenCategory,
   Product,
   ProductDetailsAndArticle,
@@ -30,7 +32,7 @@ export const parseProductsData = (page: Document, path: string): Product[] => {
 
     const parts = path.replace(`/${CATEGORY_PATH}`, '').split('/')
 
-    if (title && price && id) {
+    if (title && id) {
       products.push({
         id,
         title,
@@ -192,61 +194,70 @@ export const getAllProductsLeafsPaths = (category: Category): string[] => {
 export const createProductsExcelFile = (
   data: Product[],
   { exchangeRate, deliveryRate, excelSheetName }: Required<UserConfig>,
+  columns: ExcelColumn[],
 ) => {
-  const excelData = data.map(
-    ({ title, price, id, category, image, article, details }) => {
-      const weight = details?.length ? getProductWeight(details) : 1
-      return {
-        id: 'z' + article,
-        name: title,
-        price:
-          getProductPrice(price, exchangeRate) +
-          getDeliveryPrice(weight, deliveryRate),
-        text: details?.length ? getProductDetailsString(details) : '',
-        preview: image,
-        images: '',
-        tags: category,
-        sklad: 0,
-        corner: '3-6 недель',
-        weight,
-        Path_id: id,
+  const excelData = data.map((product) => {
+    const { article, details, price } = product
+    const weight = details?.length ? getProductWeight(details) : 1
+    return columns.map(({ field }) => {
+      switch (field) {
+        case 'prefixedArticle':
+          return 'z' + article
+        case 'convertedPrice':
+          return (
+            getProductPrice(price, exchangeRate) +
+            getDeliveryPrice(weight, deliveryRate)
+          )
+        case 'details':
+          return details?.length ? getProductDetailsString(details) : ''
+        case 'weight':
+          return weight
+        case 'deleted':
+          return Boolean(product.deleted)
+        case 'empty':
+          return ''
+        case 'stock':
+          return 0
+        case 'deliveryTime':
+          return '3-6 недель'
+        case 'id':
+        case 'article':
+        case 'title':
+        case 'price':
+        case 'category':
+        case 'parentCategory':
+        case 'path':
+        case 'image':
+          return product[field] ?? ''
+        default:
+          return (
+            details?.find(({ name }) => name === field.slice(7))?.value || ''
+          )
       }
-    },
-  )
+    })
+  })
 
   const workbook = XLSX.utils.book_new()
-  const worksheet = XLSX.utils.json_to_sheet(excelData)
-
-  worksheet['!cols'] = [
-    { width: 5 },
-    { width: 10 },
-    { width: 10 },
-    { width: 100 },
-    { width: 15 },
-    { width: 10 },
-    { width: 15 },
-    { width: 55 },
-    { width: 15 },
-    { width: 80 },
-    { width: 100 },
-  ]
+  const worksheet = XLSX.utils.aoa_to_sheet([
+    columns.map(({ name }) => name),
+    ...excelData,
+  ])
+  worksheet['!cols'] = columns.map(({ width }) => ({ width: width * 10 }))
 
   XLSX.utils.book_append_sheet(workbook, worksheet, excelSheetName)
 
   return workbook
 }
 
-export const getExchangeRate = (rate: number) => rate / 100
-
 export const getDeliveryPrice = (weight: number | null, rate: number) => {
   if (weight === null) {
-    return rate
+    return 0
   }
-  return weight > 1 ? Math.ceil(weight * rate) : rate
+  return Number(weight > 1 ? Math.ceil(weight * rate) : 0)
 }
 export const getProductPrice = (value: string, rate: number) => {
   const sum = value.replace(/\D/g, '')
-  return Math.ceil(+sum * rate)
+  return Math.ceil((+sum * rate) / 100)
 }
 
 export const getProductDetailsString = (
@@ -268,10 +279,12 @@ export function flattenCategories(root: Category): FlattenCategory[] {
 export const createDbBackupFile = (
   products: Product[],
   categories: Category[],
+  excel: BackupFile['excel'],
 ): string => {
   const dbObject = {
     categories,
     products,
+    excel,
   }
   return JSON.stringify(dbObject)
 }

@@ -1,9 +1,10 @@
 import React from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
-import { GoogleDataProvider } from './components/GoogleDataProvider/GoogleDataProvider'
+import { CategoryBrowser } from './components/CategoryBrowser'
 import { MainPage } from './components/MainPage'
 import { ProductsTable } from './components/ProductsTable'
 import { ROUTES } from './constansts'
+import { GoogleDataProvider } from './providers/GoogleDataProvider'
 import './App.css'
 
 export const router = createBrowserRouter([
@@ -15,6 +16,18 @@ export const router = createBrowserRouter([
       </GoogleDataProvider>
     ),
     children: [
+      {
+        path: ROUTES.invalidProducts,
+        element: <ProductsTable />,
+      },
+      {
+        path: ROUTES.category,
+        element: <CategoryBrowser />,
+      },
+      {
+        index: true,
+        element: <ProductsTable />,
+      },
       {
         path: ROUTES.products,
         element: <ProductsTable />,

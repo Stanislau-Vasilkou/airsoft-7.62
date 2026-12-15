@@ -3,6 +3,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import { IndexedDbProvider } from './providers/IndexedDbProvider'
+import { ProductStatsProvider } from './providers/ProductStatsProvider'
 import { UserConfigProvider } from './providers/UserConfigProvider'
 import { MessageApiProvider } from './services/antd-message-service'
 import './index.css'
@@ -13,11 +14,13 @@ root.render(
   <React.StrictMode>
     <AntdApp>
       <MessageApiProvider />
-      <UserConfigProvider>
-        <IndexedDbProvider>
-          <App />
-        </IndexedDbProvider>
-      </UserConfigProvider>
+      <IndexedDbProvider>
+        <UserConfigProvider>
+          <ProductStatsProvider>
+            <App />
+          </ProductStatsProvider>
+        </UserConfigProvider>
+      </IndexedDbProvider>
     </AntdApp>
   </React.StrictMode>,
 )

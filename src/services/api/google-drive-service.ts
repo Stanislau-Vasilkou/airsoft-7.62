@@ -18,14 +18,14 @@ const axiosConfig: AxiosRequestConfig = {
 
 const instance = axios.create(axiosConfig)
 
-// @ts-ignore
 instance.interceptors.request.use((config) => {
-  const newConfig: AxiosRequestConfig = { ...config }
-  if (authStore.obtain()) {
-    // @ts-ignore
-    newConfig.headers.Authorization = `Bearer ${authStore.obtain()}`
+  const token = authStore.obtain()
+
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`)
   }
-  return newConfig
+
+  return config
 })
 
 instance.interceptors.response.use(
@@ -48,13 +48,13 @@ instance.interceptors.response.use(
 
 export const uploadFileToDrive = async (
   fileBlob: Blob,
-  folderId: string,
+  folderId: string | string[],
   fileName: string,
-): Promise<any> => {
+): Promise<void> => {
   try {
     const metadata = {
       name: fileName,
-      parents: [folderId],
+      parents: Array.isArray(folderId) ? folderId : [folderId],
       mimeType: fileBlob.type,
     }
 
@@ -65,22 +65,22 @@ export const uploadFileToDrive = async (
     )
     formData.append('file', fileBlob)
 
-    const resp = await instance.post(GOOGLE_DRIVE_UPLOAD_FILES_URL, formData, {
+    await instance.post(GOOGLE_DRIVE_UPLOAD_FILES_URL, formData, {
       params: {
         uploadType: 'multipart',
       },
     })
-
-    return resp.data
   } catch (err) {
+    messageApi.error('Ошибка при загрузке файла в Google Drive')
     console.error(err)
+    throw err
   }
 }
 
 export const createDriveFolder = async (
   folderName: string,
   parentFolderId?: string,
-): Promise<{ id: string; name: string } | undefined> => {
+) => {
   try {
     const metadata = {
       name: folderName,
@@ -97,19 +97,21 @@ export const createDriveFolder = async (
         },
       },
     )
-    return response.data
+    return response as unknown as { id: string; name: string } | undefined
   } catch (err) {
+    messageApi.error('Ошибка при создании папки в Google Drive')
     console.error(err)
+    throw err
   }
 }
 
-export const getDriveFileById = async (fileId: string) => {
+export const getDriveFileById = async (fileId: string): Promise<unknown> => {
   const res = await instance.get(`${GOOGLE_DRIVE_FILES_URL}/${fileId}`, {
     params: {
       alt: 'media',
     },
   })
-  return res.data
+  return res
 }
 
 export const updateFileInDrive = async (
@@ -131,8 +133,50 @@ export const updateFileInDrive = async (
       },
     )
 
-    return resp.data
+    return resp
   } catch (err) {
+    messageApi.error('Ошибка при обновлении файла в Google Drive')
     console.error(err)
+    throw err
+  }
+}
+
+export const getFileMetadataInDrive = async (fileId: string) => {
+  try {
+    const resp = await instance.get(`${GOOGLE_DRIVE_FILES_URL}/${fileId}`, {
+      params: {
+        fields: 'modifiedTime,createdTime,id,name,description,size',
+      },
+    })
+
+    return resp as unknown as Record<string, string>
+  } catch (err) {
+    messageApi.error('Ошибка при получении метаданных файла в Google Drive')
+    console.error(err)
+  }
+}
+
+export const getLastModifiedFileInFolder = async (folderId: string) => {
+  try {
+    const query = `'${folderId}' in parents and mimeType = 'application/json' and trashed = false`
+    const resp: { files: { id: string }[] } = await instance.get(
+      GOOGLE_DRIVE_FILES_URL,
+      {
+        params: {
+          q: query,
+          orderBy: 'modifiedTime desc',
+          pageSize: '1',
+          fields: 'files(id,name,modifiedTime)',
+        },
+      },
+    )
+
+    const file = resp?.files?.[0]
+
+    return file?.id
+  } catch (err) {
+    messageApi.error('Ошибка обновления данных в Google Drive')
+    console.error(err)
+    throw err
   }
 }

@@ -1,7 +1,18 @@
-import { Button, Flex, Form, Input, InputNumber, Modal } from 'antd'
-import { FC } from 'react'
+import {
+  Button,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  message,
+  Modal,
+  Tooltip,
+  Typography,
+} from 'antd'
+import React, { FC, useState } from 'react'
 import { initialConfigState, requiredFieldMessage } from '../constansts'
 import { UserConfig } from '../models/types'
+import { ExcelConfigModal } from './ExcelConfigModal'
 
 type Props = {
   closable?: boolean
@@ -11,6 +22,8 @@ type Props = {
   initialState?: UserConfig
 }
 
+const { Link } = Typography
+
 export const ConfigFormModal: FC<Props> = ({
   onSubmit,
   initialState,
@@ -18,25 +31,44 @@ export const ConfigFormModal: FC<Props> = ({
   closable = false,
   onCancel,
 }) => {
+  const [form] = Form.useForm()
+  const [showExcelConfig, setShowExcelConfig] = useState(false)
+  const [messageApi, contextHolder] = message.useMessage()
+  const excelFileId = Form.useWatch('excelFileId', form)
+  const googleBackupFolderId = Form.useWatch('googleBackupFolderId', form)
+  const googleFolderId = Form.useWatch('googleFolderId', form)
+
   return (
     <Modal
       title="Настройки приложения"
       width={700}
       open={open}
       closable={closable}
-      onCancel={onCancel}
+      onCancel={() => {
+        setShowExcelConfig(false)
+        onCancel?.()
+      }}
       footer={null}
     >
+      {contextHolder}
       <Form
         name="basic"
         layout="vertical"
         initialValues={initialState || initialConfigState}
-        onFinish={onSubmit}
+        onFinish={(data) => {
+          setShowExcelConfig(false)
+          onSubmit(data)
+        }}
         autoComplete="off"
+        form={form}
       >
         <Flex justify="space-between">
           <Form.Item<UserConfig>
-            label="Чемоданные"
+            label={
+              <Tooltip title="Стоимость доставки одного килограмма товара в BYN. Используется для расчёта стоимости доставки в таблице товаров.">
+                Чемоданные
+              </Tooltip>
+            }
             name="deliveryRate"
             layout="horizontal"
             help="BYN за 1кг веса"
@@ -45,7 +77,11 @@ export const ConfigFormModal: FC<Props> = ({
             <InputNumber min={0} step={0.5} />
           </Form.Item>
           <Form.Item<UserConfig>
-            label="Курс"
+            label={
+              <Tooltip title="Курс российского рубля к белорусскому рублю: сколько BYN стоит 100 RUB. Используется для пересчёта цен товаров.">
+                Курс
+              </Tooltip>
+            }
             name="exchangeRate"
             layout="horizontal"
             help="BYN за 100 RUB"
@@ -56,23 +92,61 @@ export const ConfigFormModal: FC<Props> = ({
         </Flex>
 
         <Form.Item<UserConfig>
-          label="Идентификатор папки в Google Диск"
+          label={
+            <Tooltip title="ID основной папки Google Drive, в которую приложение загружает Excel-файл с товарами. Скопируйте идентификатор из URL папки после /folders/.">
+              Идентификатор папки в Google Диск
+            </Tooltip>
+          }
           name="googleFolderId"
           rules={[{ required: true, message: requiredFieldMessage }]}
         >
-          <Input />
+          <Input
+            suffix={
+              googleFolderId && (
+                <Link
+                  href={`https://drive.google.com/drive/folders/${googleFolderId}`}
+                  target="_blank"
+                >
+                  Проверить
+                </Link>
+              )
+            }
+          />
         </Form.Item>
 
+        <Button onClick={() => setShowExcelConfig(true)}>
+          Конфигурация Excel файла
+        </Button>
+
         <Form.Item<UserConfig>
-          label="Идентификатор файла в Google Drive"
+          label={
+            <Tooltip title="ID Excel-файла в Google Drive, который приложение обновляет при выгрузке товаров. Скопируйте значение из URL файла или используйте ссылку «Проверить».">
+              Идентификатор файла в Google Drive
+            </Tooltip>
+          }
           name="excelFileId"
           rules={[{ required: true, message: requiredFieldMessage }]}
         >
-          <Input />
+          <Input
+            suffix={
+              excelFileId && (
+                <Link
+                  href={`https://drive.google.com/open?id=${excelFileId}`}
+                  target="_blank"
+                >
+                  Проверить
+                </Link>
+              )
+            }
+          />
         </Form.Item>
 
         <Form.Item<UserConfig>
-          label="Имя Excel файла"
+          label={
+            <Tooltip title="Имя локального Excel-файла, который будет скачан при экспорте товаров. Расширение .xlsx добавляется автоматически.">
+              Имя Excel файла
+            </Tooltip>
+          }
           name="excelFileName"
           rules={[{ required: true, message: requiredFieldMessage }]}
         >
@@ -80,7 +154,34 @@ export const ConfigFormModal: FC<Props> = ({
         </Form.Item>
 
         <Form.Item<UserConfig>
-          label="Имя страницы товаров Excel файла"
+          label={
+            <Tooltip title="ID папки Google Drive для резервных копий данных приложения. В неё сохраняются резервные JSON-файлы перед или после выгрузки товаров.">
+              Идентификатор резервной папки в Google Диск
+            </Tooltip>
+          }
+          name="googleBackupFolderId"
+          rules={[{ required: true, message: requiredFieldMessage }]}
+        >
+          <Input
+            suffix={
+              googleBackupFolderId && (
+                <Link
+                  href={`https://drive.google.com/drive/folders/${googleBackupFolderId}`}
+                  target="_blank"
+                >
+                  Проверить
+                </Link>
+              )
+            }
+          />
+        </Form.Item>
+
+        <Form.Item<UserConfig>
+          label={
+            <Tooltip title="Название листа Excel-файла, в который записываются товары при формировании выгрузки.">
+              Имя страницы товаров Excel файла
+            </Tooltip>
+          }
           name="excelSheetName"
           rules={[{ required: true, message: requiredFieldMessage }]}
         >
@@ -88,7 +189,11 @@ export const ConfigFormModal: FC<Props> = ({
         </Form.Item>
 
         <Form.Item<UserConfig>
-          label="Client_id (Google API)"
+          label={
+            <Tooltip title="Client ID OAuth-приложения Google API. Используется для авторизации и доступа к указанным папкам и файлам Google Drive.">
+              Client_id (Google API)
+            </Tooltip>
+          }
           name="googleClientId"
           rules={[{ required: true, message: requiredFieldMessage }]}
         >
@@ -103,6 +208,15 @@ export const ConfigFormModal: FC<Props> = ({
           </Form.Item>
         </Flex>
       </Form>
+      {open && showExcelConfig && (
+        <ExcelConfigModal
+          onCancel={() => setShowExcelConfig(false)}
+          onSaved={() => {
+            setShowExcelConfig(false)
+            messageApi.success('Настройки Excel сохранены')
+          }}
+        />
+      )}
     </Modal>
   )
 }

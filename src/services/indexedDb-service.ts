@@ -1,10 +1,11 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb'
-import { Category, Product } from '../models/types'
+import { Category, ExcelConfig, Product } from '../models/types'
 
 const DB_NAME = 'main'
-const DB_VERSION = 1
+const DB_VERSION = 2
 export const PRODUCTS_STORE_NAME = 'products'
 export const CATEGORIES_STORE_NAME = 'categories'
+export const EXCEL_STORE_NAME = 'excel'
 
 export const PATH_KEY_PATH = 'path'
 export const PARENT_CATEGORY_KEY_PATH = 'parentCategory'
@@ -26,6 +27,10 @@ export interface AppDatabase extends DBSchema {
   [CATEGORIES_STORE_NAME]: {
     key: string
     value: Category
+  }
+  [EXCEL_STORE_NAME]: {
+    key: string
+    value: ExcelConfig
   }
 }
 
@@ -60,6 +65,10 @@ export async function getDb(): Promise<IDBPDatabase<AppDatabase>> {
             keyPath: 'id',
             autoIncrement: false,
           })
+        }
+
+        if (!db.objectStoreNames.contains(EXCEL_STORE_NAME)) {
+          db.createObjectStore(EXCEL_STORE_NAME, { keyPath: 'id' })
         }
       },
     })

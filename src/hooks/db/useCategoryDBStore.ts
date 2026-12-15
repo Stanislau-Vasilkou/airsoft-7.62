@@ -1,6 +1,9 @@
 import { IDBPDatabase } from 'idb'
 import { Category } from '../../models/types'
-import { AppDatabase, CATEGORIES_STORE_NAME } from '../../services/indexedDb-service'
+import {
+  AppDatabase,
+  CATEGORIES_STORE_NAME,
+} from '../../services/indexedDb-service'
 
 export function useCategoryDBStore(db: IDBPDatabase<AppDatabase>) {
   const addCategory = async (category: Category) => {

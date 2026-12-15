@@ -1,0 +1,202 @@
+/* eslint-env jest */
+import 'core-js/stable/structured-clone'
+import 'fake-indexeddb/auto'
+import { deleteDB, openDB } from 'idb'
+import { notifyProductDbChanged } from '../../services/product-db-events'
+import { useDbBackup } from './useDbBackup'
+
+jest.mock('../../services/product-db-events', () => ({
+  notifyProductDbChanged: jest.fn(),
+}))
+
+let db
+let dbName
+let counter = 0
+
+beforeEach(async () => {
+  dbName = `backup-test-${counter++}`
+  db = await openDB(dbName, 1, {
+    upgrade(database) {
+      const products = database.createObjectStore('products', { keyPath: 'id' })
+      products.createIndex('unique-title', 'title', { unique: true })
+      database.createObjectStore('categories', { keyPath: 'id' })
+      database.createObjectStore('excel', { keyPath: 'id' })
+    },
+  })
+})
+
+afterEach(async () => {
+  db.close()
+  await deleteDB(dbName)
+})
+
+const readAll = async () => ({
+  categories: await db.getAll('categories'),
+  products: await db.getAll('products'),
+  excel: await db.getAll('excel'),
+})
+
+const initialData = {
+  categories: [{ id: 'old-category', title: 'Старая категория' }],
+  products: [{ id: 'old-product', title: 'Старый товар' }],
+  excel: [],
+}
+
+const seed = async (data) => {
+  const tx = db.transaction(['categories', 'products', 'excel'], 'readwrite')
+  data.categories.forEach((item) => tx.objectStore('categories').add(item))
+  data.products.forEach((item) => tx.objectStore('products').add(item))
+  data.excel?.forEach((item) => tx.objectStore('excel').add(item))
+  await tx.done
+}
+
+test('backs up and restores all records and fields, including deleted products', async () => {
+  const data = {
+    categories: [
+      { id: 'category-1', subCategories: [{ id: 'child' }], selected: true },
+      { id: 'category-2', title: 'Другая категория' },
+    ],
+    products: [
+      { id: 'product-1', title: 'Товар', details: [{ value: 'значение' }] },
+      { id: 'product-2', title: 'Удалённый товар', deleted: true },
+    ],
+    excel: [
+      {
+        id: 'config',
+        columns: [
+          { name: 'Товар', field: 'title', width: 3 },
+          { name: 'Код', field: 'id', width: 2 },
+        ],
+      },
+    ],
+  }
+  await seed(data)
+  const backup = useDbBackup(db)
+  const file = await backup.createBackupFile()
+  expect(JSON.parse(file)).toEqual(data)
+
+  await db.clear('products')
+  await db.clear('categories')
+  await db.clear('excel')
+  await seed(initialData)
+  await backup.restoreFromBackup(file)
+
+  expect(await readAll()).toEqual(data)
+  expect(notifyProductDbChanged).toHaveBeenCalledTimes(1)
+})
+
+test('reads products and categories from the same database snapshot', async () => {
+  await seed(initialData)
+  const backup = useDbBackup(db).createBackupFile()
+  const tx = db.transaction(['categories', 'products', 'excel'], 'readwrite')
+  tx.objectStore('categories').put({ id: 'new-category' })
+  tx.objectStore('products').put({ id: 'new-product' })
+  tx.objectStore('excel').put({
+    id: 'config',
+    columns: [{ name: 'new', field: 'title', width: 2 }],
+  })
+  await tx.done
+
+  expect(JSON.parse(await backup)).toEqual(initialData)
+})
+
+test.each([
+  ['invalid JSON', '{'],
+  ['missing categories', { products: [] }],
+  ['invalid products', { categories: [], products: null }],
+  ['missing id', { categories: [{ title: 'missing' }], products: [] }],
+  [
+    'duplicate product ids',
+    { categories: [], products: [{ id: '1' }, { id: '1' }] },
+  ],
+  [
+    'duplicate category ids',
+    { categories: [{ id: '1' }, { id: '1' }], products: [] },
+  ],
+  [
+    'invalid Excel config',
+    {
+      categories: [],
+      products: [],
+      excel: [
+        { id: 'config', columns: [{ name: 'x', field: 'title', width: 11 }] },
+      ],
+    },
+  ],
+  ['invalid Excel store', { categories: [], products: [], excel: null }],
+])('rejects %s without changing existing data', async (_label, data) => {
+  await seed(initialData)
+
+  await expect(useDbBackup(db).restoreFromBackup(data)).rejects.toThrow()
+  expect(await readAll()).toEqual(initialData)
+  expect(notifyProductDbChanged).not.toHaveBeenCalled()
+})
+
+test('rolls back both stores if a write fails asynchronously', async () => {
+  const original = {
+    ...initialData,
+    excel: [
+      { id: 'config', columns: [{ name: 'Код', field: 'id', width: 3 }] },
+    ],
+  }
+  await seed(original)
+  const data = {
+    categories: [{ id: 'new-category' }],
+    products: [
+      { id: 'first', title: 'duplicate' },
+      { id: 'second', title: 'duplicate' },
+    ],
+    excel: [
+      {
+        id: 'config',
+        columns: [{ name: 'Название', field: 'title', width: 5 }],
+      },
+    ],
+  }
+
+  await expect(useDbBackup(db).restoreFromBackup(data)).rejects.toThrow()
+  expect(await readAll()).toEqual(original)
+  expect(notifyProductDbChanged).not.toHaveBeenCalled()
+})
+
+test('rolls back both stores if a write throws synchronously', async () => {
+  await seed(initialData)
+  const data = {
+    categories: [{ id: 'new-category' }],
+    products: [{ id: 'new-product', invalid: () => 'not cloneable' }],
+  }
+
+  await expect(useDbBackup(db).restoreFromBackup(data)).rejects.toThrow()
+  expect(await readAll()).toEqual(initialData)
+  expect(notifyProductDbChanged).not.toHaveBeenCalled()
+})
+
+test('restores a valid empty backup', async () => {
+  await seed(initialData)
+  await useDbBackup(db).restoreFromBackup({ categories: [], products: [] })
+  expect(await readAll()).toEqual({ categories: [], products: [], excel: [] })
+  expect(notifyProductDbChanged).toHaveBeenCalledTimes(1)
+})
+
+test('preserves Excel settings when restoring a legacy backup without them', async () => {
+  const config = {
+    id: 'config',
+    columns: [{ name: 'Артикул', field: 'article', width: 4 }],
+  }
+  await db.put('excel', config)
+  await useDbBackup(db).restoreFromBackup({ categories: [], products: [] })
+  expect(await db.getAll('excel')).toEqual([config])
+})
+
+test('clears Excel settings when restoring a backup with an empty Excel store', async () => {
+  await db.put('excel', {
+    id: 'config',
+    columns: [{ name: 'Артикул', field: 'article', width: 4 }],
+  })
+  await useDbBackup(db).restoreFromBackup({
+    categories: [],
+    products: [],
+    excel: [],
+  })
+  expect(await db.getAll('excel')).toEqual([])
+})

@@ -1,73 +1,165 @@
-import { Button, Col, Descriptions, Flex, Form, Input, Row } from 'antd'
-import React, { FC, useMemo, useState } from 'react'
+import {
+  Button,
+  Col,
+  Descriptions,
+  Flex,
+  Form,
+  Input,
+  Row,
+  Typography,
+} from 'antd'
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react'
+import { PARSED_SITE_URL } from '../constansts'
 import { Product } from '../models/types'
 import { Text } from './Text'
 import type { DescriptionsProps } from 'antd'
 
 type Props = {
   product: Product
-  onSubmit: (data: { details: Required<Product>['details'] }) => void
+  onSubmit: (data: {
+    article: string
+    details: Required<Product>['details']
+  }) => void
 }
 
-export const ProductCard: FC<Props> = ({ product, onSubmit }) => {
-  const [editedMode, setEditedMode] = useState(false)
+export type ProductCardRef = {
+  validateArticle: () => boolean
+}
 
-  const items: DescriptionsProps['items'] = useMemo(() => {
-    const { id, article, path, category, price } = product
+export const ProductCard = forwardRef<ProductCardRef, Props>(
+  ({ product, onSubmit }, ref) => {
+    const [showProductPreview, setShowProductPreview] = useState(false)
+    const [article, setArticle] = useState(product.article || '')
+    const [articleError, setArticleError] = useState(false)
 
-    return [
-      {
-        key: '1',
-        label: 'ID',
-        children: id,
-      },
-      {
-        key: '2',
-        label: 'Артикул',
-        children: article,
-      },
-      {
-        key: '3',
-        label: 'Категория',
-        children: category,
-      },
-      {
-        key: '4',
-        label: 'Путь',
-        children: path,
-      },
-      {
-        key: '5',
-        label: 'Цена',
-        children: price,
-      },
-    ]
-  }, [product])
+    useImperativeHandle(
+      ref,
+      () => ({
+        validateArticle: () => {
+          const isValid = Boolean(article.trim())
+          setArticleError(!isValid)
+          return isValid
+        },
+      }),
+      [article],
+    )
 
-  const detailsItems = useMemo(() => {
-    const { details } = product
+    useEffect(() => {
+      setShowProductPreview(false)
+      setArticle(product.article || '')
+      setArticleError(false)
+    }, [product.id, product.article])
+
+    const items: DescriptionsProps['items'] = useMemo(() => {
+      const { id, path, category, price } = product
+
+      return [
+        {
+          key: '1',
+          label: 'ID',
+          children: id,
+        },
+        {
+          key: '2',
+          label: 'Артикул',
+          children: (
+            <Flex vertical gap={4}>
+              <Input
+                value={article}
+                status={articleError ? 'error' : undefined}
+                onChange={(event) => {
+                  setArticle(event.target.value)
+                  setArticleError(false)
+                }}
+              />
+              {articleError && (
+                <Typography.Text type="danger">Укажите артикул</Typography.Text>
+              )}
+            </Flex>
+          ),
+        },
+        {
+          key: '3',
+          label: 'Категория',
+          children: category,
+        },
+        {
+          key: '4',
+          label: 'Путь',
+          children: path,
+        },
+        {
+          key: '5',
+          label: 'Цена',
+          children: price,
+        },
+      ]
+    }, [article, articleError, product])
+
+    const handleFormFinish = (data: {
+      details: Required<Product>['details']
+    }) => {
+      const normalizedArticle = article.trim()
+      if (!normalizedArticle) {
+        setArticleError(true)
+        return
+      }
+
+      onSubmit({
+        article: normalizedArticle,
+        details: data.details,
+      })
+    }
 
     return (
-      details?.map(({ name, value }, i) => ({
-        key: name + i,
-        label: name,
-        children: value,
-      })) || []
-    )
-  }, [product])
-
-  const handleEditClick = () => setEditedMode(true)
-  const handleCancelEdit = () => setEditedMode(false)
-
-  return (
-    <Flex vertical gap={16}>
-      <Descriptions column={2} bordered size="small" items={items} />
-      {editedMode ? (
+      <Flex vertical gap={16}>
+        <Typography.Link
+          href={PARSED_SITE_URL + '/' + product.id}
+          target={'_blank'}
+        >
+          Открыть на сайте
+        </Typography.Link>
+        <Descriptions column={2} bordered size="small" items={items} />
+        <Flex gap={8}>
+          <Button
+            size="small"
+            onClick={() => setShowProductPreview((visible) => !visible)}
+          >
+            {showProductPreview ? 'Скрыть' : 'Просмотреть тут'}
+          </Button>
+        </Flex>
+        {showProductPreview && (
+          <div
+            style={{
+              width: '100%',
+              height: 400,
+              overflow: 'hidden',
+              border: '1px solid #d9d9d9',
+              borderRadius: 4,
+            }}
+          >
+            <iframe
+              title={`Просмотр товара ${product.title}`}
+              src={PARSED_SITE_URL + '/' + product.id}
+              style={{
+                width: '125%',
+                height: 500,
+                border: 0,
+              }}
+            />
+          </div>
+        )}
         <Form
           name="basic"
           layout="vertical"
           initialValues={{ details: product.details }}
-          onFinish={onSubmit}
+          onFinish={handleFormFinish}
           autoComplete="off"
         >
           <Form.List name="details">
@@ -112,20 +204,12 @@ export const ProductCard: FC<Props> = ({ product, onSubmit }) => {
                   Сохранить
                 </Button>
               </Form.Item>
-              <Button onClick={handleCancelEdit}>Отменить</Button>
             </Flex>
           </Flex>
         </Form>
-      ) : (
-        <Descriptions
-          title="Детальная информация"
-          column={2}
-          bordered
-          size="small"
-          items={detailsItems}
-          extra={<Button onClick={handleEditClick}>Редактировать</Button>}
-        />
-      )}
-    </Flex>
-  )
-}
+      </Flex>
+    )
+  },
+)
+
+ProductCard.displayName = 'ProductCard'

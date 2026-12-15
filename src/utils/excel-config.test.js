@@ -1,0 +1,128 @@
+/* eslint-env jest */
+import 'core-js/stable/structured-clone'
+import 'fake-indexeddb/auto'
+import { deleteDB, openDB } from 'idb'
+import * as XLSX from 'xlsx'
+import {
+  DEFAULT_EXCEL_COLUMNS,
+  getExcelColumns,
+  isValidExcelColumns,
+} from './excel-config'
+import { createProductsExcelFile } from './index'
+
+const config = { exchangeRate: 4, deliveryRate: 5, excelSheetName: 'goods' }
+const product = {
+  id: '123',
+  title: 'Товар',
+  article: 'A1',
+  price: '2 000 руб.',
+  category: 'Категория',
+  parentCategory: 'Родитель',
+  path: '/catalog',
+  image: 'image.jpg',
+  details: [
+    { name: 'Вес', value: '2 кг.' },
+    { name: 'Материал', value: 'Сталь' },
+  ],
+}
+
+test('preserves the default Excel headers and values', () => {
+  const book = createProductsExcelFile([product], config, DEFAULT_EXCEL_COLUMNS)
+  expect(book.Sheets.goods['!cols']).toEqual(
+    Array(DEFAULT_EXCEL_COLUMNS.length).fill({ width: 20 }),
+  )
+  expect(XLSX.utils.sheet_to_json(book.Sheets.goods, { header: 1 })).toEqual([
+    [
+      'id',
+      'name',
+      'price',
+      'price_rus',
+      'text',
+      'preview',
+      'images',
+      'tags',
+      'sklad',
+      'corner',
+      'weight',
+      'Path_id',
+    ],
+    [
+      'zA1',
+      'Товар',
+      90,
+      '2 000 руб.',
+      'Вес: 2 кг./nМатериал: Сталь',
+      'image.jpg',
+      '',
+      'Категория',
+      0,
+      '3-6 недель',
+      2,
+      '123',
+    ],
+  ])
+})
+
+test('exports configured columns, detail values, duplicate names and widths', () => {
+  const columns = [
+    { name: 'Данные', field: 'detail:Материал', width: 3 },
+    { name: 'Данные', field: 'id', width: 7 },
+    { name: 'Путь', field: 'path', width: 1 },
+    { name: 'Нет', field: 'detail:Отсутствует', width: 10 },
+  ]
+  const book = createProductsExcelFile([product], config, columns)
+  const sheet = book.Sheets.goods
+  expect(XLSX.utils.sheet_to_json(sheet, { header: 1 })).toEqual([
+    ['Данные', 'Данные', 'Путь', 'Нет'],
+    ['Сталь', '123', '/catalog', ''],
+  ])
+  expect(sheet['!cols']).toEqual([
+    { width: 30 },
+    { width: 70 },
+    { width: 10 },
+    { width: 100 },
+  ])
+  const file = XLSX.write(book, { type: 'array', bookType: 'xlsx' })
+  const restored = XLSX.read(file, { type: 'array', cellStyles: true }).Sheets
+    .goods
+  expect(XLSX.utils.sheet_to_json(restored, { header: 1 })).toEqual([
+    ['Данные', 'Данные', 'Путь', 'Нет'],
+    ['Сталь', '123', '/catalog', ''],
+  ])
+  expect(restored['!cols'].map(({ width }) => width)).toEqual([30, 70, 10, 100])
+  const empty = createProductsExcelFile([], config, columns).Sheets.goods
+  expect(XLSX.utils.sheet_to_json(empty, { header: 1 })).toEqual([
+    ['Данные', 'Данные', 'Путь', 'Нет'],
+  ])
+})
+
+test('loads defaults only if no settings have been saved', async () => {
+  const db = await openDB('excel-config-test', 1, {
+    upgrade(database) {
+      database.createObjectStore('excel', { keyPath: 'id' })
+    },
+  })
+  try {
+    expect(await getExcelColumns(db)).toEqual(DEFAULT_EXCEL_COLUMNS)
+    const columns = [{ name: 'Код', field: 'id', width: 5 }]
+    await db.put('excel', { id: 'config', columns })
+    expect(await getExcelColumns(db)).toEqual(columns)
+    await db.put('excel', { id: 'config', columns: [] })
+    await expect(getExcelColumns(db)).rejects.toThrow()
+  } finally {
+    db.close()
+    await deleteDB('excel-config-test')
+  }
+})
+
+test.each([
+  [[]],
+  [[{ name: ' ', field: 'id', width: 1 }]],
+  [[{ name: 'x', field: 'unknown', width: 1 }]],
+  [[{ name: 'x', field: 'detail:', width: 1 }]],
+  [[{ name: 'x', field: 'id', width: 0 }]],
+  [[{ name: 'x', field: 'id', width: 1.5 }]],
+  [[{ name: 'x', field: 'id', width: 11 }]],
+])('rejects invalid Excel configuration %j', (columns) => {
+  expect(isValidExcelColumns(columns)).toBe(false)
+})

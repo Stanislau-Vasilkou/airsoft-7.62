@@ -14,9 +14,14 @@ export type Product = {
 export type ProductDetailsAndArticle = Pick<Product, 'article' | 'details'>
 
 export type Category = {
-  count?: number
+  counts?: {
+    active?: number
+    all: number
+    deleted?: number
+  }
   id: string
   path: string
+  selected?: boolean
   subCategories: Category[]
   title: string
 }
@@ -31,13 +36,48 @@ export type UserConfig = {
   excelSheetName: string
   googleClientId: string
   googleFolderId: string
+  googleBackupFolderId: string
+}
+
+export type ExcelField =
+  | 'article'
+  | 'category'
+  | 'convertedPrice'
+  | 'deliveryTime'
+  | 'deleted'
+  | 'details'
+  | 'empty'
+  | 'id'
+  | 'image'
+  | 'parentCategory'
+  | 'path'
+  | 'prefixedArticle'
+  | 'price'
+  | 'stock'
+  | 'title'
+  | 'weight'
+  | `detail:${string}`
+
+export type ExcelColumn = {
+  name: string
+  field: ExcelField
+  width: number
+}
+
+export type ExcelConfig = {
+  id: 'config'
+  columns: ExcelColumn[]
 }
 
 export type BackupFile = {
   products: Product[]
   categories: Category[]
+  excel?: ExcelConfig[]
 }
 
 export enum QueryParams {
+  CATEGORIES = 'categories',
+  SEARCH = 'search',
+  SEARCH_BY_ARTICLE = 'searchByArticle',
   UNAUTHORIZED = 'unauthorized',
 }

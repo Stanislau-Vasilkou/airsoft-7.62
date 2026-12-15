@@ -3,27 +3,60 @@ import {
   EyeOutlined,
   RollbackOutlined,
 } from '@ant-design/icons'
-import { Button, Flex, Image, TableColumnsType } from 'antd'
+import { Button, Flex, Image, TableColumnsType, Typography } from 'antd'
 import React, { useContext, useMemo } from 'react'
 import { Product } from '../models/types'
 import { UserConfigContext } from '../providers/UserConfigProvider'
-import {
-  getDeliveryPrice,
-  getExchangeRate,
-  getProductPrice,
-  getProductWeight,
-} from '../utils'
+import { getDeliveryPrice, getProductPrice, getProductWeight } from '../utils'
 
 type Props = {
   onView: (record: Product) => () => void
   onDelete: (id: string) => () => void
   onRepair: (id: string) => () => void
+  searchTerm?: string
+}
+
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const formatAmount = (value: number) =>
+  new Intl.NumberFormat('ru-RU').format(value)
+
+const HighlightedText = ({
+  value,
+  searchTerm,
+}: {
+  value: string | number
+  searchTerm: string
+}) => {
+  const text = String(value)
+  const searchTerms = searchTerm
+    .toLocaleLowerCase()
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+
+  if (!searchTerms.length) {
+    return <Typography.Text>{text}</Typography.Text>
+  }
+
+  const searchPattern = searchTerms.map(escapeRegExp).join('|')
+  const parts = text.split(new RegExp(`(${searchPattern})`, 'gi'))
+
+  return (
+    <Typography.Text>
+      {parts?.map((part, index) =>
+        index % 2 === 1 ? <mark key={`${part}-${index}`}>{part}</mark> : part,
+      )}
+    </Typography.Text>
+  )
 }
 
 export const useProductTableColumns = ({
   onView,
   onRepair,
   onDelete,
+  searchTerm = '',
 }: Props) => {
   const { exchangeRate, deliveryRate } = useContext(UserConfigContext)
   return useMemo<TableColumnsType<Product>>(
@@ -40,49 +73,84 @@ export const useProductTableColumns = ({
                 title="Восстановить"
               ></Button>
             ) : (
-              <>
-                <Button
-                  onClick={onDelete(value)}
-                  icon={<DeleteOutlined />}
-                  title="Удалить"
-                ></Button>
-                <Button
-                  onClick={onView(record)}
-                  icon={<EyeOutlined />}
-                  title="Просмотреть"
-                ></Button>
-              </>
+              <Button
+                onClick={onDelete(value)}
+                icon={<DeleteOutlined />}
+                title="Удалить"
+              ></Button>
             )}
+            <Button
+              onClick={onView(record)}
+              icon={<EyeOutlined />}
+              title="Просмотреть"
+            ></Button>
           </Flex>
         ),
+        width: 90,
       },
       {
         title: 'Изображение',
         dataIndex: 'image',
         render: (value) => <Image height={50} alt="title" src={value} />,
+        width: 130,
       },
-      { title: 'ID', dataIndex: 'id' },
-      { title: 'Наименование', dataIndex: 'title' },
-      { title: 'Цена в 7.62', dataIndex: 'price' },
+      {
+        title: 'Артикул',
+        dataIndex: 'article',
+        render: (value) => (
+          <HighlightedText value={String(value)} searchTerm={searchTerm} />
+        ),
+        width: 120,
+      },
+      {
+        title: 'Наименование',
+        dataIndex: 'title',
+        render: (value) => (
+          <HighlightedText value={String(value)} searchTerm={searchTerm} />
+        ),
+      },
+      {
+        title: 'Цена в 7.62',
+        dataIndex: 'price',
+        render: (value) => (
+          <HighlightedText value={String(value)} searchTerm={searchTerm} />
+        ),
+        width: 90,
+      },
       {
         title: 'Цена в Политех',
         dataIndex: 'price',
-        render: (value) =>
-          getProductPrice(value, getExchangeRate(exchangeRate)) + ' BYN',
+        render: (value) => {
+          const price =
+            formatAmount(getProductPrice(value, exchangeRate)) + ' BYN'
+          return <HighlightedText value={price} searchTerm={searchTerm} />
+        },
+        width: 120,
       },
       {
         title: 'Вес',
         dataIndex: 'details',
-        render: (_, record) => getProductWeight(record.details) || 'Не указан',
+        render: (_, record) => {
+          const weight = getProductWeight(record.details) || 'Не указан'
+          return <HighlightedText value={weight} searchTerm={searchTerm} />
+        },
+        width: 120,
       },
       {
         title: 'Стоимость доставки',
         dataIndex: 'details',
-        render: (value, record) =>
-          getDeliveryPrice(getProductWeight(record.details), deliveryRate) +
-          ' BYN',
+        render: (_, record) => {
+          const deliveryPrice =
+            formatAmount(
+              getDeliveryPrice(getProductWeight(record.details), deliveryRate),
+            ) + ' BYN'
+          return (
+            <HighlightedText value={deliveryPrice} searchTerm={searchTerm} />
+          )
+        },
+        width: 120,
       },
     ],
-    [deliveryRate, exchangeRate, onDelete, onView, onRepair],
+    [deliveryRate, exchangeRate, onDelete, onView, onRepair, searchTerm],
   )
 }

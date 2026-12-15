@@ -7,34 +7,91 @@ export const useDownloadProductsDetails = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [count, setCount] = useState(0)
   const [countExecuted, setCountExecuted] = useState(0)
+  const [failedRequestsCount, setFailedRequestsCount] = useState(0)
+  const [failedRequestsExecuted, setFailedRequestsExecuted] = useState(0)
+  const [duplicateCount, setDuplicateCount] = useState(0)
 
   const getProductsDetailsList = async (
     products: Product[],
-    limitCount = 20,
-  ): Promise<Product[]> => {
+    limitCount = 10,
+  ): Promise<{
+    products: Product[]
+    failedIds: string[]
+    duplicateCount: number
+  }> => {
     const limit = pLimit(limitCount)
+    const uniqueProducts = Array.from(
+      new Map(products.map((product) => [product.id, product])).values(),
+    )
+    const duplicates = products.length - uniqueProducts.length
     setIsLoading(true)
-    setCount(products.length)
+    setCount(uniqueProducts.length)
+    setCountExecuted(0)
+    setFailedRequestsCount(0)
+    setFailedRequestsExecuted(0)
+    setDuplicateCount(duplicates)
+    try {
+      const productsWithDetails = new Map<string, Product>()
+      const failedProducts = await Promise.all(
+        uniqueProducts.map((product) =>
+          limit(async () => {
+            const productDetails = await getProductDetailsFromPage(product.id)
+            productsWithDetails.set(product.id, {
+              ...product,
+              ...productDetails,
+            })
+            if (productDetails) {
+              setCountExecuted((prev) => prev + 1)
+              return null
+            }
+            return product
+          }),
+        ),
+      )
+      const retryProducts = Array.from(
+        new Map(
+          failedProducts
+            .filter((product): product is Product => product !== null)
+            .map((product) => [product.id, product]),
+        ).values(),
+      )
+      setFailedRequestsCount(retryProducts.length)
 
-    const requests = products.map(async (product) => {
-      return limit(async () => {
-        const productDetails = await getProductDetailsFromPage(product.id)
-        setCountExecuted((prev) => prev + 1)
-        return {
-          ...product,
-          ...productDetails,
-        }
-      })
-    }, [])
+      const retryResults = await Promise.all(
+        retryProducts.map((product) =>
+          limit(async () => {
+            const productDetails = await getProductDetailsFromPage(product.id)
+            if (productDetails) {
+              productsWithDetails.set(product.id, {
+                ...product,
+                ...productDetails,
+              })
+              setFailedRequestsExecuted((prev) => prev + 1)
+              return null
+            }
+            return product.id
+          }),
+        ),
+      )
 
-    const productsDetailsList = await Promise.all(requests)
-    setIsLoading(false)
-    return productsDetailsList
+      return {
+        products: uniqueProducts.map(
+          (product) => productsWithDetails.get(product.id) || product,
+        ),
+        failedIds: retryResults.filter((id): id is string => id !== null),
+        duplicateCount: duplicates,
+      }
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const resetData = () => {
     setCount(0)
     setCountExecuted(0)
+    setFailedRequestsCount(0)
+    setFailedRequestsExecuted(0)
+    setDuplicateCount(0)
   }
 
   return {
@@ -42,6 +99,9 @@ export const useDownloadProductsDetails = () => {
     isLoading,
     count,
     countExecuted,
+    failedRequestsCount,
+    failedRequestsExecuted,
+    duplicateCount,
     resetData,
   }
 }
