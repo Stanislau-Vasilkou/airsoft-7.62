@@ -38,7 +38,9 @@ export const UserConfigProvider: FC<PropsWithChildren> = ({ children }) => {
 
   return (
     <UserConfigContext.Provider value={config}>
-      <GoogleOAuthProvider clientId={config.googleClientId}>
+      <GoogleOAuthProvider
+        clientId={process.env.REACT_APP_GOOGLE_API_CLIENT_ID as string}
+      >
         {contextHolder}
         {children}
         <FloatButton

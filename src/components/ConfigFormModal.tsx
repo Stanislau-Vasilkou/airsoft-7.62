@@ -188,18 +188,6 @@ export const ConfigFormModal: FC<Props> = ({
           <Input />
         </Form.Item>
 
-        <Form.Item<UserConfig>
-          label={
-            <Tooltip title="Client ID OAuth-приложения Google API. Используется для авторизации и доступа к указанным папкам и файлам Google Drive.">
-              Client_id (Google API)
-            </Tooltip>
-          }
-          name="googleClientId"
-          rules={[{ required: true, message: requiredFieldMessage }]}
-        >
-          <Input />
-        </Form.Item>
-
         <Flex justify="flex-end">
           <Form.Item label={null}>
             <Button type="primary" htmlType="submit">

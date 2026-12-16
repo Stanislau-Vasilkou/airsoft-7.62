@@ -31,7 +31,6 @@ export const initialConfigState: UserConfig = {
   exchangeRate: 4,
   googleBackupFolderId: '',
   googleFolderId: '',
-  googleClientId: '',
 }
 
 export const ROUTES = {
