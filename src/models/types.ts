@@ -34,7 +34,6 @@ export type UserConfig = {
   excelFileId: string
   excelFileName: string
   excelSheetName: string
-  googleClientId: string
   googleFolderId: string
   googleBackupFolderId: string
 }
