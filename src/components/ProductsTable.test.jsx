@@ -6,13 +6,18 @@ import { ProductsTable } from './ProductsTable'
 const mockGetAllProducts = jest.fn()
 const mockFindAllByCategoryPath = jest.fn()
 let mockPathname = '/products/invalid'
+let mockSearch = ''
 
 jest.mock('react-router', () => ({
   useLocation: () => ({ pathname: mockPathname }),
 }))
-jest.mock('react-router-dom', () => ({
-  useSearchParams: () => [new URLSearchParams()],
-}))
+jest.mock(
+  'react-router-dom',
+  () => ({
+    useSearchParams: () => [new URLSearchParams(mockSearch)],
+  }),
+  { virtual: true },
+)
 jest.mock('antd', () => {
   const React = jest.requireActual('react')
   const Container = ({ children }) => React.createElement('div', null, children)
@@ -64,6 +69,7 @@ let root
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   mockPathname = '/products/invalid'
+  mockSearch = ''
   mockGetAllProducts.mockResolvedValue([])
   mockFindAllByCategoryPath.mockResolvedValue([])
   container = document.createElement('div')
@@ -112,4 +118,20 @@ test('does not show the banner in a category table', async () => {
   await act(async () => root.render(<ProductsTable />))
 
   expect(container.querySelector('[role="alert"]')).toBeNull()
+})
+
+test('refreshes invalid products when the category filter changes', async () => {
+  mockGetAllProducts.mockResolvedValue([
+    { id: '1', title: 'Первая', path: '/first', article: '', price: '10' },
+    { id: '2', title: 'Вторая', path: '/second', article: '', price: '10' },
+  ])
+  mockSearch = 'categories=%2Ffirst'
+  await act(async () => root.render(<ProductsTable />))
+  expect(container.textContent).toContain('Первая')
+  expect(container.textContent).not.toContain('Вторая')
+
+  mockSearch = 'categories=%2Fsecond'
+  await act(async () => root.render(<ProductsTable />))
+  expect(container.textContent).not.toContain('Первая')
+  expect(container.textContent).toContain('Вторая')
 })

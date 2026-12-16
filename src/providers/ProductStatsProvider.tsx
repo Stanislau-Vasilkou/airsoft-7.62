@@ -45,7 +45,6 @@ export const ProductStatsProvider: FC<PropsWithChildren> = ({ children }) => {
     })
   }, [])
 
-  // @ts-ignore
   useEffect(() => {
     refreshProductsCount()
     return subscribeToProductDbChanges(() => {

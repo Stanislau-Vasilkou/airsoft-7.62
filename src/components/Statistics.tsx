@@ -22,17 +22,24 @@ export const Statistics: FC<Props> = ({ productsCount }) => {
 
   const userConfig = useContext(UserConfigContext)
 
-  const handleGetFileMetadata = async (fileId: string) => {
-    const resp = await getFileMetadataInDrive(fileId)
-
-    setUpdateDate(resp?.modifiedTime)
-  }
-
   useEffect(() => {
+    let active = true
+    const handleGetFileMetadata = async (fileId: string) => {
+      const resp = await getFileMetadataInDrive(fileId)
+      if (active) {
+        setUpdateDate(resp?.modifiedTime)
+      }
+    }
+
     if (userConfig.excelFileId) {
       handleGetFileMetadata(userConfig.excelFileId)
+    } else {
+      setUpdateDate(undefined)
     }
-  }, [])
+    return () => {
+      active = false
+    }
+  }, [userConfig.excelFileId])
 
   return (
     <Row gutter={6} style={{ padding: '4px 0 0' }}>
