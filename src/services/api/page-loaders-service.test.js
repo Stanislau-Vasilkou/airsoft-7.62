@@ -9,7 +9,14 @@ jest.mock('axios', () => {
     get: jest.fn(),
     interceptors: { response: { use: jest.fn() } },
   }
-  return { create: () => instance }
+  return {
+    create: (config) => {
+      if (config) {
+        instance.config = config
+      }
+      return instance
+    },
+  }
 })
 jest.mock('../../utils', () => ({
   parseCategories: jest.fn(),
@@ -19,6 +26,10 @@ jest.mock('../../utils', () => ({
 jest.mock('../antd-message-service', () => ({
   messageApi: { error: jest.fn() },
 }))
+
+test('loads site pages through the same-origin proxy', () => {
+  expect(axios.create().config.baseURL).toBe('/site-proxy/')
+})
 
 test('preserves products and the failed page when pagination fails again after a retry', async () => {
   const instance = axios.create()

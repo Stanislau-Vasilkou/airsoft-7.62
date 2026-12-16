@@ -1,7 +1,6 @@
 import axios, { AxiosRequestConfig } from 'axios'
 
 import qs from 'qs'
-import { PARSED_SITE_URL } from '../../constansts'
 import { Category, Product, ProductDetailsAndArticle } from '../../models/types'
 import {
   parseCategories,
@@ -13,7 +12,7 @@ import { messageApi } from '../antd-message-service'
 // const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const axiosConfig: AxiosRequestConfig = {
-  baseURL: PARSED_SITE_URL,
+  baseURL: '/site-proxy/',
   responseType: 'text',
   paramsSerializer: (params) => qs.stringify(params, { indices: false }),
 }

@@ -2,6 +2,8 @@
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+Инструкция по установке на Windows Server с Nginx: [WINDOWS_DEPLOYMENT.md](WINDOWS_DEPLOYMENT.md).
+
 ## Available Scripts
 
 In the project directory, you can run:

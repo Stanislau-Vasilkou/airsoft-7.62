@@ -100,7 +100,16 @@ module.exports = function (proxy, allowedHost) {
       index: paths.publicUrlOrPath,
     },
     // `proxy` is run between `before` and `after` `webpack-dev-server` hooks
-    proxy,
+    proxy:
+      proxy &&
+      proxy.map(entry => ({
+        ...entry,
+        context: (pathname, req) =>
+          (pathname === '/site-proxy' || pathname.startsWith('/site-proxy/')) &&
+          entry.context(pathname, req),
+        pathRewrite: { '^/site-proxy': '' },
+        secure: true,
+      })),
     onBeforeSetupMiddleware(devServer) {
       // Keep `evalSourceMapMiddleware`
       // middlewares before `redirectServedPath` otherwise will not have any effect
