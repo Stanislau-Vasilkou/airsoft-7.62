@@ -39,8 +39,12 @@ export const ProductsTable: FC = () => {
   const searchTerm = searchParams.get(QueryParams.SEARCH)?.trim() || ''
   const searchByArticle =
     searchParams.get(QueryParams.SEARCH_BY_ARTICLE) === 'true'
-  const invalidCategoryPaths = searchParams.getAll(QueryParams.CATEGORIES)
-  const invalidCategoryPathsKey = invalidCategoryPaths.join('|')
+  const searchParamsString = searchParams.toString()
+  const invalidCategoryPaths = useMemo(
+    () =>
+      new URLSearchParams(searchParamsString).getAll(QueryParams.CATEGORIES),
+    [searchParamsString],
+  )
 
   const { pathname } = useLocation()
 
@@ -51,9 +55,24 @@ export const ProductsTable: FC = () => {
     getAllProducts,
     findAllBySearchTerm,
   } = useProductDBStore(db)
+  const searchStoreRef = useRef({
+    findAllByCategoryPath,
+    findAllBySearchTerm,
+    getAllProducts,
+  })
 
-  const loadProducts = async () => {
+  useEffect(() => {
+    searchStoreRef.current = {
+      findAllByCategoryPath,
+      findAllBySearchTerm,
+      getAllProducts,
+    }
+  }, [findAllByCategoryPath, findAllBySearchTerm, getAllProducts])
+
+  const loadProducts = useCallback(async () => {
     setLoading(true)
+    const { findAllByCategoryPath, findAllBySearchTerm, getAllProducts } =
+      searchStoreRef.current
     const storedProduct =
       pathname === ROUTES.invalidProducts
         ? (await getAllProducts()).filter(
@@ -67,11 +86,11 @@ export const ProductsTable: FC = () => {
           : await findAllByCategoryPath(pathname)
     setProducts(storedProduct)
     setLoading(false)
-  }
+  }, [pathname, searchTerm, searchByArticle, invalidCategoryPaths])
 
   useEffect(() => {
     loadProducts()
-  }, [pathname, searchTerm, searchByArticle, invalidCategoryPathsKey])
+  }, [loadProducts, db])
 
   const handleViewProductClick = (product: Product) => () => {
     setEditedProduct(product)
@@ -167,39 +186,31 @@ export const ProductsTable: FC = () => {
       [columns, loading],
     )
 
-  const items: TabsProps['items'] = useMemo(
-    () => [
-      {
-        key: 'active',
-        label: 'Активные',
-        disabled: !activeProducts.length,
-        children: (
-          <Flex vertical style={{ height: '100%', minHeight: 0 }}>
-            <Table<Product> {...getTableCommonProps(activeProducts)} />
-          </Flex>
-        ),
-      },
-      {
-        key: 'deleted',
-        label: 'Удаленные',
-        disabled: !deletedProducts.length,
-        children: (
-          <Flex vertical style={{ height: '100%', minHeight: 0 }}>
-            <Button onClick={handleRestoreDeletedProducts}>
-              Восстановить все записи
-            </Button>
-            <Table<Product> {...getTableCommonProps(deletedProducts)} />
-          </Flex>
-        ),
-      },
-    ],
-    [
-      activeProducts,
-      deletedProducts,
-      getTableCommonProps,
-      handleRestoreDeletedProducts,
-    ],
-  )
+  const items: TabsProps['items'] = [
+    {
+      key: 'active',
+      label: 'Активные',
+      disabled: !activeProducts.length,
+      children: (
+        <Flex vertical style={{ height: '100%', minHeight: 0 }}>
+          <Table<Product> {...getTableCommonProps(activeProducts)} />
+        </Flex>
+      ),
+    },
+    {
+      key: 'deleted',
+      label: 'Удаленные',
+      disabled: !deletedProducts.length,
+      children: (
+        <Flex vertical style={{ height: '100%', minHeight: 0 }}>
+          <Button onClick={handleRestoreDeletedProducts}>
+            Восстановить все записи
+          </Button>
+          <Table<Product> {...getTableCommonProps(deletedProducts)} />
+        </Flex>
+      ),
+    },
+  ]
 
   return (
     <Flex vertical style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
