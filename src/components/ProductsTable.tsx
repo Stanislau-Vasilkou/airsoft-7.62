@@ -98,12 +98,14 @@ export const ProductsTable: FC = () => {
 
   const handleSaveEditedProduct = async (data: {
     article: string
+    price: string
     details: Required<Product>['details']
   }) => {
     setLoading(true)
     await addProduct({
       ...editedProduct,
       article: data.article.trim(),
+      price: data.price,
       details: data.details,
     })
     await loadProducts()

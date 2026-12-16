@@ -24,6 +24,7 @@ type Props = {
   product: Product
   onSubmit: (data: {
     article: string
+    price: string
     details: Required<Product>['details']
   }) => void
 }
@@ -37,6 +38,7 @@ export const ProductCard = forwardRef<ProductCardRef, Props>(
     const [showProductPreview, setShowProductPreview] = useState(false)
     const [article, setArticle] = useState(product.article || '')
     const [articleError, setArticleError] = useState(false)
+    const [price, setPrice] = useState(product.price)
 
     useImperativeHandle(
       ref,
@@ -54,10 +56,11 @@ export const ProductCard = forwardRef<ProductCardRef, Props>(
       setShowProductPreview(false)
       setArticle(product.article || '')
       setArticleError(false)
-    }, [product.id, product.article])
+      setPrice(product.price)
+    }, [product.id, product.article, product.price])
 
     const items: DescriptionsProps['items'] = useMemo(() => {
-      const { id, path, category, price } = product
+      const { id, path, category } = product
 
       return [
         {
@@ -97,10 +100,15 @@ export const ProductCard = forwardRef<ProductCardRef, Props>(
         {
           key: '5',
           label: 'Цена',
-          children: price,
+          children: (
+            <Input
+              value={price}
+              onChange={(event) => setPrice(event.target.value)}
+            />
+          ),
         },
       ]
-    }, [article, articleError, product])
+    }, [article, articleError, product, price])
 
     const handleFormFinish = (data: {
       details: Required<Product>['details']
@@ -113,6 +121,7 @@ export const ProductCard = forwardRef<ProductCardRef, Props>(
 
       onSubmit({
         article: normalizedArticle,
+        price: price.trim(),
         details: data.details,
       })
     }
