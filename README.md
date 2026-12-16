@@ -4,6 +4,8 @@ This project was bootstrapped with [Create React App](https://github.com/faceboo
 
 Инструкция по установке на Windows Server с Nginx: [WINDOWS_DEPLOYMENT.md](WINDOWS_DEPLOYMENT.md).
 
+Для Netlify используйте ветку с `netlify.toml`: команда сборки — `npm run build`, каталог публикации — `build`. Netlify Function пересылает запросы `/site-proxy/` на `7-62.ru`; доступность зависит от ограничений Netlify и сайта-источника. В Google OAuth добавьте HTTPS-адрес Netlify в Authorized JavaScript origins. Доступ к приложению и прокси необходимо ограничить доверенным пользователям.
+
 ## Available Scripts
 
 In the project directory, you can run:

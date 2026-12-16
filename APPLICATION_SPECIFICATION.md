@@ -11,7 +11,7 @@
 - заменять Excel-файл в Google Drive;
 - создавать и восстанавливать резервные копии состояния приложения.
 
-HTML загружается через путь `/site-proxy/` на том же origin, что и приложение; Nginx или сервер разработки перенаправляет запросы на `https://7-62.ru`. Развёртывание на Windows Server описано в [WINDOWS_DEPLOYMENT.md](WINDOWS_DEPLOYMENT.md).
+HTML загружается через путь `/site-proxy/` на том же origin, что и приложение; Nginx, Netlify Function или сервер разработки перенаправляет запросы на `https://7-62.ru`. Развёртывание на Windows Server описано в [WINDOWS_DEPLOYMENT.md](WINDOWS_DEPLOYMENT.md).
 
 Основное рабочее хранилище — IndexedDB. Google Drive используется как внешнее хранилище Excel-файла и JSON-резервных копий. Интеграции с Google Sheets API в текущей реализации нет: данные выгружаются в файл формата `.xlsx`.
 
