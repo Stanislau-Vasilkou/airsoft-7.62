@@ -65,15 +65,18 @@ export type ExcelField =
   | 'weight'
   | `detail:${string}`
 
-export type ExcelColumn = {
+type ExcelColumnBase = {
   name: string
-  field: ExcelField
-  source?: 'field' | 'static'
-  staticValue?: string
   searchValue?: string
   replaceValue?: string
   width: number
 }
+
+export type ExcelColumn = ExcelColumnBase &
+  (
+    | { source?: 'field'; field: ExcelField; staticValue?: string }
+    | { source: 'static'; field?: ExcelField; staticValue?: string }
+  )
 
 export type ExcelConfig = {
   id: 'config'

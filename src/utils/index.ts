@@ -200,11 +200,11 @@ export const createProductsExcelFile = (
     const { article, details, price } = product
     const weight = details?.length ? getProductWeight(details) : 1
     return columns.map((column) => {
-      const { field } = column
       let value: string | number | boolean
       if (column.source === 'static') {
         value = column.staticValue ?? ''
       } else {
+        const { field } = column
         switch (field) {
           case 'prefixedArticle':
             value = 'z' + article

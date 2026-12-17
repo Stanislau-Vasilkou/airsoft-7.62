@@ -105,7 +105,6 @@ test('exports static text and applies plain substring replacements', () => {
   const columns = [
     {
       name: 'Статично',
-      field: 'title',
       source: 'static',
       staticValue: 'готово',
       width: 2,
@@ -130,6 +129,14 @@ test('exports static text and applies plain substring replacements', () => {
     ['Статично', 'Изображение', 'Цена'],
     ['готово', 'image.webp', '2 000 RUB.'],
   ])
+})
+
+test('accepts static columns without a database field', () => {
+  expect(
+    isValidExcelColumns([
+      { name: 'Статично', source: 'static', staticValue: 'готово', width: 2 },
+    ]),
+  ).toBe(true)
 })
 
 test('loads defaults only if no settings have been saved', async () => {

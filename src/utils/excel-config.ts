@@ -76,13 +76,17 @@ export const isValidExcelColumns = (value: unknown): value is ExcelColumn[] => {
       replaceValue,
       width,
     } = column
+    const hasValidField =
+      typeof field === 'string' &&
+      (EXCEL_FIELDS.some((option) => option.value === field) ||
+        (field.startsWith('detail:') && field.slice(7).trim().length > 0))
     return (
       typeof name === 'string' &&
       name.trim().length > 0 &&
-      typeof field === 'string' &&
-      (EXCEL_FIELDS.some((option) => option.value === field) ||
-        (field.startsWith('detail:') && field.slice(7).trim().length > 0)) &&
       (source === undefined || source === 'field' || source === 'static') &&
+      (source === 'static'
+        ? field === undefined || hasValidField
+        : hasValidField) &&
       (staticValue === undefined || typeof staticValue === 'string') &&
       (searchValue === undefined || typeof searchValue === 'string') &&
       (replaceValue === undefined || typeof replaceValue === 'string') &&
