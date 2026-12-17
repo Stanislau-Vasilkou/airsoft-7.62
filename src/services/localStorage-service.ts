@@ -1,9 +1,12 @@
+import { initialConfigState } from '../constansts'
 import { UserConfig } from '../models/types'
 
 export const userConfigService = {
   obtain() {
     const config = localStorage.getItem('user-config')
-    return config ? (JSON.parse(config) as UserConfig) : null
+    return config
+      ? ({ ...initialConfigState, ...JSON.parse(config) } as UserConfig)
+      : null
   },
   store(config: UserConfig) {
     localStorage.setItem('user-config', JSON.stringify(config))

@@ -224,10 +224,16 @@ export const ActionButtonsGroup: FC<Props> = ({
       }
 
       const paths = Array.from(new Set(storedProducts.map(({ path }) => path)))
-      const results = await getProductsListByCategories(paths)
+      const results = await getProductsListByCategories(
+        paths,
+        userConfig.parserConcurrency,
+      )
       const { updatedProducts, newProducts, deletedProducts, failedPaths } =
         prepareProductsUpdate(storedProducts, paths, results)
-      const detailsResult = await getProductsDetailsList(newProducts)
+      const detailsResult = await getProductsDetailsList(
+        newProducts,
+        userConfig.parserConcurrency,
+      )
 
       const productsToSave = [
         ...updatedProducts,

@@ -2,6 +2,8 @@
 import 'core-js/stable/structured-clone'
 import 'fake-indexeddb/auto'
 import { deleteDB, openDB } from 'idb'
+import { initialConfigState } from '../../constansts'
+import { userConfigService } from '../../services/localStorage-service'
 import { notifyProductDbChanged } from '../../services/product-db-events'
 import { useDbBackup } from './useDbBackup'
 
@@ -14,6 +16,7 @@ let dbName
 let counter = 0
 
 beforeEach(async () => {
+  localStorage.clear()
   dbName = `backup-test-${counter++}`
   db = await openDB(dbName, 1, {
     upgrade(database) {
@@ -51,6 +54,12 @@ const seed = async (data) => {
 }
 
 test('backs up and restores all records and fields, including deleted products', async () => {
+  const parserConfig = {
+    parserConcurrency: 3,
+    requestIntervalMin: 1,
+    requestIntervalMax: 4,
+  }
+  userConfigService.store({ ...initialConfigState, ...parserConfig })
   const data = {
     categories: [
       { id: 'category-1', subCategories: [{ id: 'child' }], selected: true },
@@ -73,8 +82,14 @@ test('backs up and restores all records and fields, including deleted products',
   await seed(data)
   const backup = useDbBackup(db)
   const file = await backup.createBackupFile()
-  expect(JSON.parse(file)).toEqual(data)
+  expect(JSON.parse(file)).toEqual({ ...data, parserConfig })
 
+  userConfigService.store({
+    ...initialConfigState,
+    parserConcurrency: 8,
+    requestIntervalMin: 0,
+    requestIntervalMax: 0,
+  })
   await db.clear('products')
   await db.clear('categories')
   await db.clear('excel')
@@ -82,6 +97,7 @@ test('backs up and restores all records and fields, including deleted products',
   await backup.restoreFromBackup(file)
 
   expect(await readAll()).toEqual(data)
+  expect(userConfigService.obtain()).toMatchObject(parserConfig)
   expect(notifyProductDbChanged).toHaveBeenCalledTimes(1)
 })
 
@@ -97,7 +113,14 @@ test('reads products and categories from the same database snapshot', async () =
   })
   await tx.done
 
-  expect(JSON.parse(await backup)).toEqual(initialData)
+  expect(JSON.parse(await backup)).toEqual({
+    ...initialData,
+    parserConfig: {
+      parserConcurrency: 10,
+      requestIntervalMin: 0,
+      requestIntervalMax: 0,
+    },
+  })
 })
 
 test.each([
@@ -124,6 +147,18 @@ test.each([
     },
   ],
   ['invalid Excel store', { categories: [], products: [], excel: null }],
+  [
+    'invalid parser config',
+    {
+      categories: [],
+      products: [],
+      parserConfig: {
+        parserConcurrency: 0,
+        requestIntervalMin: 2,
+        requestIntervalMax: 1,
+      },
+    },
+  ],
 ])('rejects %s without changing existing data', async (_label, data) => {
   await seed(initialData)
 
@@ -186,6 +221,19 @@ test('preserves Excel settings when restoring a legacy backup without them', asy
   await db.put('excel', config)
   await useDbBackup(db).restoreFromBackup({ categories: [], products: [] })
   expect(await db.getAll('excel')).toEqual([config])
+})
+
+test('preserves parser settings when restoring a legacy backup without them', async () => {
+  const parserConfig = {
+    parserConcurrency: 4,
+    requestIntervalMin: 2,
+    requestIntervalMax: 5,
+  }
+  userConfigService.store({ ...initialConfigState, ...parserConfig })
+
+  await useDbBackup(db).restoreFromBackup({ categories: [], products: [] })
+
+  expect(userConfigService.obtain()).toMatchObject(parserConfig)
 })
 
 test('clears Excel settings when restoring a backup with an empty Excel store', async () => {

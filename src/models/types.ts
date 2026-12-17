@@ -36,7 +36,15 @@ export type UserConfig = {
   excelSheetName: string
   googleFolderId: string
   googleBackupFolderId: string
+  parserConcurrency: number
+  requestIntervalMin: number
+  requestIntervalMax: number
 }
+
+export type ParserConfig = Pick<
+  UserConfig,
+  'parserConcurrency' | 'requestIntervalMin' | 'requestIntervalMax'
+>
 
 export type ExcelField =
   | 'article'
@@ -72,6 +80,7 @@ export type BackupFile = {
   products: Product[]
   categories: Category[]
   excel?: ExcelConfig[]
+  parserConfig?: ParserConfig
 }
 
 export enum QueryParams {

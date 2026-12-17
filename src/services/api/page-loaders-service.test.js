@@ -1,8 +1,12 @@
 /* eslint-env jest */
 import axios from 'axios'
+import { initialConfigState } from '../../constansts'
 import { parseProductsData } from '../../utils'
 import { messageApi } from '../antd-message-service'
-import { getAllPaginatedProductsDataFromPage } from './page-loaders-service'
+import {
+  getAllPaginatedProductsDataFromPage,
+  getProductDetailsFromPage,
+} from './page-loaders-service'
 
 jest.mock('axios', () => {
   const instance = {
@@ -65,4 +69,32 @@ test('preserves products and the failed page when pagination fails again after a
     instance.get.mock.calls.map(([, options]) => options.params.page),
   ).toEqual([1, 2, 2, 3])
   expect(messageApi.error).toHaveBeenCalledTimes(2)
+})
+
+test('spaces site requests by the configured random interval', async () => {
+  jest.useFakeTimers('modern')
+  localStorage.setItem(
+    'user-config',
+    JSON.stringify({
+      ...initialConfigState,
+      requestIntervalMin: 1,
+      requestIntervalMax: 1,
+    }),
+  )
+  const instance = axios.create()
+  instance.get.mockResolvedValue('<html></html>')
+
+  try {
+    await getProductDetailsFromPage('first')
+    const secondRequest = getProductDetailsFromPage('second')
+    await Promise.resolve()
+
+    expect(instance.get).toHaveBeenCalledTimes(1)
+    jest.advanceTimersByTime(1000)
+    await secondRequest
+    expect(instance.get).toHaveBeenCalledTimes(2)
+  } finally {
+    localStorage.clear()
+    jest.useRealTimers()
+  }
 })

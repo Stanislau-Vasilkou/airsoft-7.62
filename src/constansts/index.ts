@@ -31,6 +31,9 @@ export const initialConfigState: UserConfig = {
   exchangeRate: 4,
   googleBackupFolderId: '',
   googleFolderId: '',
+  parserConcurrency: 10,
+  requestIntervalMin: 0,
+  requestIntervalMax: 0,
 }
 
 export const ROUTES = {

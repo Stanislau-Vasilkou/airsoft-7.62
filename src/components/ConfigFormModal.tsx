@@ -91,6 +91,59 @@ export const ConfigFormModal: FC<Props> = ({
           </Form.Item>
         </Flex>
 
+        <Flex justify="space-between" gap={12} wrap="wrap">
+          <Form.Item<UserConfig>
+            label={
+              <Tooltip title="Максимальное количество запросов парсера, выполняемых одновременно.">
+                Одновременные запросы парсера
+              </Tooltip>
+            }
+            name="parserConcurrency"
+            rules={[
+              { required: true, message: requiredFieldMessage },
+              { type: 'integer', min: 1, message: 'Укажите целое число от 1' },
+            ]}
+          >
+            <InputNumber min={1} precision={0} />
+          </Form.Item>
+          <Form.Item<UserConfig>
+            label="Минимальный интервал запроса (сек.)"
+            name="requestIntervalMin"
+            rules={[
+              { required: true, message: requiredFieldMessage },
+              { type: 'integer', min: 0, message: 'Укажите целое число от 0' },
+            ]}
+          >
+            <InputNumber min={0} precision={0} />
+          </Form.Item>
+          <Form.Item<UserConfig>
+            label="Максимальный интервал запроса (сек.)"
+            name="requestIntervalMax"
+            dependencies={['requestIntervalMin']}
+            rules={[
+              { required: true, message: requiredFieldMessage },
+              { type: 'integer', min: 0, message: 'Укажите целое число от 0' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (
+                    value === undefined ||
+                    value >= getFieldValue('requestIntervalMin')
+                  ) {
+                    return Promise.resolve()
+                  }
+                  return Promise.reject(
+                    new Error(
+                      'Максимальный интервал не может быть меньше минимального',
+                    ),
+                  )
+                },
+              }),
+            ]}
+          >
+            <InputNumber min={0} precision={0} />
+          </Form.Item>
+        </Flex>
+
         <Form.Item<UserConfig>
           label={
             <Tooltip title="ID основной папки Google Drive, в которую приложение загружает Excel-файл с товарами. Скопируйте идентификатор из URL папки после /folders/.">

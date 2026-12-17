@@ -6,6 +6,7 @@ import { useDownloadProductsDetails } from '../../hooks/useDownloadProductsDetai
 import { useDownloadProductsInCategory } from '../../hooks/useDownloadProductsInCategory'
 import { Category } from '../../models/types'
 import { IndexedDbContext } from '../../providers/IndexedDbProvider'
+import { UserConfigContext } from '../../providers/UserConfigProvider'
 import { messageApi } from '../../services/antd-message-service'
 import { getAllProductsLeafsPaths } from '../../utils'
 import { ParseProductsProgressModal } from '../ParseProductsProgressModal'
@@ -24,6 +25,7 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
 
   const { counts, title } = category
   const db = useContext(IndexedDbContext)
+  const userConfig = useContext(UserConfigContext)
 
   const { addProduct, addProducts, getAllProducts } = useProductDBStore(db)
 
@@ -56,10 +58,12 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
     try {
       const products = await getProductsListByCategories(
         getAllProductsLeafsPaths(category),
+        userConfig.parserConcurrency,
       )
 
       const detailsResult = await getProductsDetailsList(
         products.flatMap((result) => result.products),
+        userConfig.parserConcurrency,
       )
 
       totalCount = detailsResult.products.length

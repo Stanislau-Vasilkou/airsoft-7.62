@@ -280,11 +280,13 @@ export const createDbBackupFile = (
   products: Product[],
   categories: Category[],
   excel: BackupFile['excel'],
+  parserConfig?: BackupFile['parserConfig'],
 ): string => {
   const dbObject = {
     categories,
     products,
     excel,
+    parserConfig,
   }
   return JSON.stringify(dbObject)
 }

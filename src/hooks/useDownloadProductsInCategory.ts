@@ -16,7 +16,7 @@ export const useDownloadProductsInCategory = () => {
     paths: string[],
     limitCount = 10,
   ): Promise<ProductsPageResult[]> => {
-    const limit = pLimit(limitCount)
+    const limit = pLimit(Math.max(1, Math.floor(limitCount)))
     setIsLoading(true)
     setCount(paths.length)
     setCountExecuted(0)

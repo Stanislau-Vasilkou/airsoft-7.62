@@ -19,7 +19,7 @@ export const useDownloadProductsDetails = () => {
     failedIds: string[]
     duplicateCount: number
   }> => {
-    const limit = pLimit(limitCount)
+    const limit = pLimit(Math.max(1, Math.floor(limitCount)))
     const uniqueProducts = Array.from(
       new Map(products.map((product) => [product.id, product])).values(),
     )
