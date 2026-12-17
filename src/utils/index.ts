@@ -199,41 +199,64 @@ export const createProductsExcelFile = (
   const excelData = data.map((product) => {
     const { article, details, price } = product
     const weight = details?.length ? getProductWeight(details) : 1
-    return columns.map(({ field }) => {
-      switch (field) {
-        case 'prefixedArticle':
-          return 'z' + article
-        case 'convertedPrice':
-          return (
-            getProductPrice(price, exchangeRate) +
-            getDeliveryPrice(weight, deliveryRate)
-          )
-        case 'details':
-          return details?.length ? getProductDetailsString(details) : ''
-        case 'weight':
-          return weight
-        case 'deleted':
-          return Boolean(product.deleted)
-        case 'empty':
-          return ''
-        case 'stock':
-          return 0
-        case 'deliveryTime':
-          return '3-6 недель'
-        case 'id':
-        case 'article':
-        case 'title':
-        case 'price':
-        case 'category':
-        case 'parentCategory':
-        case 'path':
-        case 'image':
-          return product[field] ?? ''
-        default:
-          return (
-            details?.find(({ name }) => name === field.slice(7))?.value || ''
-          )
+    return columns.map((column) => {
+      const { field } = column
+      let value: string | number | boolean
+      if (column.source === 'static') {
+        value = column.staticValue ?? ''
+      } else {
+        switch (field) {
+          case 'prefixedArticle':
+            value = 'z' + article
+            break
+          case 'convertedPrice':
+            value =
+              getProductPrice(price, exchangeRate) +
+              getDeliveryPrice(weight, deliveryRate)
+            break
+          case 'details':
+            value = details?.length ? getProductDetailsString(details) : ''
+            break
+          case 'weight':
+            value = weight ?? ''
+            break
+          case 'deleted':
+            value = Boolean(product.deleted)
+            break
+          case 'empty':
+            value = ''
+            break
+          case 'stock':
+            value = 0
+            break
+          case 'deliveryTime':
+            value = '3-6 недель'
+            break
+          case 'id':
+          case 'article':
+          case 'title':
+          case 'price':
+          case 'category':
+          case 'parentCategory':
+          case 'path':
+          case 'image':
+            value = product[field] ?? ''
+            break
+          default:
+            value =
+              details?.find(({ name }) => name === field.slice(7))?.value || ''
+            break
+        }
       }
+      if (column.searchValue) {
+        const stringValue = String(value)
+        if (stringValue.includes(column.searchValue)) {
+          return stringValue
+            .split(column.searchValue)
+            .join(column.replaceValue ?? '')
+        }
+      }
+      return value
     })
   })
 
@@ -262,7 +285,7 @@ export const getProductPrice = (value: string, rate: number) => {
 
 export const getProductDetailsString = (
   details: Required<Product>['details'],
-) => details.map(({ value, name }) => `${name}: ${value}`).join('/n')
+) => details.map(({ value, name }) => `${name}: ${value}`).join('\n')
 
 export function flattenCategories(root: Category): FlattenCategory[] {
   const out: FlattenCategory[] = []

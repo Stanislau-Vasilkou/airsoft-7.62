@@ -469,7 +469,7 @@ export const ActionButtonsGroup: FC<Props> = ({
         size="large"
       >
         <Flex align="center" justify="space-between" gap={8}>
-          Синхронизация состояния с Google Drive
+          Восстановить из backup (Google Drive)
           <Tooltip title="Находит последний резервный файл в Google Drive, восстанавливает из него товары и категории, а затем перезагружает приложение для отображения восстановленных данных.">
             <InfoCircleOutlined />
           </Tooltip>

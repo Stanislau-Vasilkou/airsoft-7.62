@@ -51,7 +51,7 @@ test('preserves the default Excel headers and values', () => {
       'Товар',
       90,
       '2 000 руб.',
-      'Вес: 2 кг./nМатериал: Сталь',
+      'Вес: 2 кг.\nМатериал: Сталь',
       'image.jpg',
       '',
       'Категория',
@@ -61,6 +61,11 @@ test('preserves the default Excel headers and values', () => {
       '123',
     ],
   ])
+  const file = XLSX.write(book, { type: 'array', bookType: 'xlsx' })
+  const restored = XLSX.read(file, { type: 'array' }).Sheets.goods
+  expect(XLSX.utils.sheet_to_json(restored, { header: 1 })[1][4]).toBe(
+    'Вес: 2 кг.\nМатериал: Сталь',
+  )
 })
 
 test('exports configured columns, detail values, duplicate names and widths', () => {
@@ -96,6 +101,37 @@ test('exports configured columns, detail values, duplicate names and widths', ()
   ])
 })
 
+test('exports static text and applies plain substring replacements', () => {
+  const columns = [
+    {
+      name: 'Статично',
+      field: 'title',
+      source: 'static',
+      staticValue: 'готово',
+      width: 2,
+    },
+    {
+      name: 'Изображение',
+      field: 'image',
+      searchValue: '.jpg',
+      replaceValue: '.webp',
+      width: 2,
+    },
+    {
+      name: 'Цена',
+      field: 'price',
+      searchValue: 'руб',
+      replaceValue: 'RUB',
+      width: 2,
+    },
+  ]
+  const sheet = createProductsExcelFile([product], config, columns).Sheets.goods
+  expect(XLSX.utils.sheet_to_json(sheet, { header: 1 })).toEqual([
+    ['Статично', 'Изображение', 'Цена'],
+    ['готово', 'image.webp', '2 000 RUB.'],
+  ])
+})
+
 test('loads defaults only if no settings have been saved', async () => {
   const db = await openDB('excel-config-test', 1, {
     upgrade(database) {
@@ -123,6 +159,8 @@ test.each([
   [[{ name: 'x', field: 'id', width: 0 }]],
   [[{ name: 'x', field: 'id', width: 1.5 }]],
   [[{ name: 'x', field: 'id', width: 11 }]],
+  [[{ name: 'x', field: 'id', source: 'other', width: 1 }]],
+  [[{ name: 'x', field: 'id', staticValue: 1, width: 1 }]],
 ])('rejects invalid Excel configuration %j', (columns) => {
   expect(isValidExcelColumns(columns)).toBe(false)
 })

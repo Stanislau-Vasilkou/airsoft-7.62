@@ -1,4 +1,4 @@
-import { HolderOutlined } from '@ant-design/icons'
+import { FormatPainterOutlined, HolderOutlined } from '@ant-design/icons'
 import {
   Alert,
   Button,
@@ -10,6 +10,8 @@ import {
   Row,
   Select,
   Spin,
+  Switch,
+  Tooltip,
   Typography,
   message,
 } from 'antd'
@@ -23,6 +25,7 @@ import {
 import {
   EXCEL_FIELDS,
   DEFAULT_EXCEL_WIDTH,
+  EXCEL_FIELD_EXAMPLES,
   getExcelColumns,
   isValidExcelColumns,
 } from '../utils/excel-config'
@@ -39,10 +42,16 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState(false)
-  const [detailNames, setDetailNames] = useState<string[]>([])
+  const [fieldExamples, setFieldExamples] = useState(EXCEL_FIELD_EXAMPLES)
+  const [detailExamples, setDetailExamples] = useState<Record<string, string>>(
+    {},
+  )
   const draggedKey = useRef<number | null>(null)
   const [dropTarget, setDropTarget] = useState<number | null>(null)
   const [moveAnnouncement, setMoveAnnouncement] = useState('')
+  const [formattingColumnIndex, setFormattingColumnIndex] = useState<
+    number | null
+  >(null)
   const columns = Form.useWatch('columns', form) || []
 
   useEffect(() => {
@@ -56,15 +65,43 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
         if (!active) {
           return
         }
-        const names = new Set<string>()
+        const fieldExampleValues = { ...EXCEL_FIELD_EXAMPLES }
+        const sampleProductFields = [
+          'id',
+          'article',
+          'title',
+          'price',
+          'category',
+          'parentCategory',
+          'path',
+          'image',
+        ] as const
+        sampleProductFields.forEach((field) => {
+          const value = products.find((product) => product[field]?.trim())?.[
+            field
+          ]
+          if (value) {
+            fieldExampleValues[field] = value
+          }
+        })
+        const article = products.find((product) =>
+          product.article?.trim(),
+        )?.article
+        if (article) {
+          fieldExampleValues.prefixedArticle = `z${article}`
+        }
+        setFieldExamples(fieldExampleValues)
+        const examples: Record<string, string> = {}
         products.forEach(({ details }) =>
-          details?.forEach(({ name }) => {
+          details?.forEach(({ name, value }) => {
             if (name?.trim()) {
-              names.add(name)
+              if (!examples[name]) {
+                examples[name] = value?.trim() ? value : ''
+              }
             }
           }),
         )
-        setDetailNames(Array.from(names).sort((a, b) => a.localeCompare(b)))
+        setDetailExamples(examples)
         form.setFieldsValue({ columns: savedColumns })
       } catch (error) {
         console.error(error)
@@ -83,19 +120,28 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
     }
   }, [db, form])
 
-  const detailOptions = new Set(detailNames)
+  const detailOptions = new Set(Object.keys(detailExamples))
   columns.forEach(({ field }) => {
     if (field?.startsWith('detail:')) {
       detailOptions.add(field.slice(7))
     }
   })
   const options = [
-    ...EXCEL_FIELDS,
+    ...EXCEL_FIELDS.map((option) => ({
+      ...option,
+      example: fieldExamples[option.value],
+    })),
     ...Array.from(detailOptions).map((name) => ({
       value: `detail:${name}`,
       label: `Характеристика: ${name}`,
+      example: detailExamples[name],
     })),
   ]
+  const formattingColumn =
+    formattingColumnIndex === null ? undefined : columns[formattingColumnIndex]
+  const formattingOption = formattingColumn
+    ? options.find(({ value }) => value === formattingColumn.field)
+    : undefined
 
   const handleSave = async ({
     columns: values,
@@ -157,10 +203,26 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
             layout="vertical"
             disabled={saving}
           >
-            <Row gutter={8}>
-              <Col span={8}>Имя колонки</Col>
-              <Col span={10}>Значение из БД</Col>
-              <Col span={6}>Ширина</Col>
+            <Row
+              gutter={0}
+              align="middle"
+              style={{ border: '1px solid #d9d9d9', fontWeight: 600 }}
+            >
+              <Col
+                span={8}
+                style={{ borderRight: '1px solid #d9d9d9', padding: 8 }}
+              >
+                Имя колонки
+              </Col>
+              <Col
+                span={12}
+                style={{ borderRight: '1px solid #d9d9d9', padding: 8 }}
+              >
+                Значение из БД
+              </Col>
+              <Col span={4} style={{ padding: 8 }}>
+                Ширина
+              </Col>
             </Row>
             <Form.List name="columns">
               {(fields, { add, remove, move }) => (
@@ -185,13 +247,17 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                     }
                     return (
                       <Row
-                        gutter={8}
+                        gutter={0}
+                        align="middle"
                         key={key}
                         wrap={false}
                         style={{
                           boxShadow: markDrop
                             ? `inset 0 ${draggedIndex < name ? '-2px' : '2px'} #1677ff`
                             : undefined,
+                          borderLeft: '1px solid #d9d9d9',
+                          borderRight: '1px solid #d9d9d9',
+                          borderBottom: '1px solid #d9d9d9',
                         }}
                         onDragOver={(event) => {
                           if (draggedKey.current !== null) {
@@ -214,7 +280,16 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                           }
                         }}
                       >
-                        <Col span={8} style={{ display: 'flex', gap: 4 }}>
+                        <Col
+                          span={8}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: 8,
+                            borderRight: '1px solid #d9d9d9',
+                          }}
+                        >
                           <Button
                             aria-label={`Переместить колонку ${name + 1}`}
                             title="Перетащите колонку или используйте стрелки вверх и вниз"
@@ -250,7 +325,7 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                           <Form.Item
                             {...rest}
                             name={[name, 'name']}
-                            style={{ flex: 1 }}
+                            style={{ flex: 1, marginBottom: 0 }}
                             rules={[
                               {
                                 required: true,
@@ -262,21 +337,97 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                             <Input aria-label={`Имя колонки ${name + 1}`} />
                           </Form.Item>
                         </Col>
-                        <Col span={10}>
+                        <Col
+                          span={12}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            minWidth: 0,
+                            padding: 8,
+                            borderRight: '1px solid #d9d9d9',
+                          }}
+                        >
                           <Form.Item
                             {...rest}
-                            name={[name, 'field']}
-                            rules={[{ required: true }]}
+                            name={[name, 'source']}
+                            getValueProps={(source: string | undefined) => ({
+                              checked: source === 'static',
+                            })}
+                            getValueFromEvent={(checked: boolean) =>
+                              checked ? 'static' : 'field'
+                            }
+                            style={{ marginBottom: 0, flexShrink: 0 }}
                           >
-                            <Select
-                              aria-label={`Значение колонки ${name + 1}`}
-                              options={options}
-                              showSearch
-                              optionFilterProp="label"
+                            <Switch
+                              aria-label={`Источник колонки ${name + 1}`}
+                              checkedChildren="Текст"
+                              unCheckedChildren="Из БД"
                             />
                           </Form.Item>
+                          {columns[name]?.source === 'static' ? (
+                            <Form.Item
+                              {...rest}
+                              name={[name, 'staticValue']}
+                              style={{ flex: 1, minWidth: 0, marginBottom: 0 }}
+                            >
+                              <Input
+                                aria-label={`Статичный текст колонки ${name + 1}`}
+                                placeholder="Введите текст"
+                              />
+                            </Form.Item>
+                          ) : (
+                            <Form.Item
+                              {...rest}
+                              name={[name, 'field']}
+                              rules={[{ required: true }]}
+                              style={{ flex: 1, minWidth: 0, marginBottom: 0 }}
+                            >
+                              <Select
+                                aria-label={`Значение колонки ${name + 1}`}
+                                options={options}
+                                showSearch
+                                optionFilterProp="label"
+                                style={{ width: '100%' }}
+                                optionRender={(option) => (
+                                  <Tooltip
+                                    title={
+                                      <>
+                                        <div>Код: {option.value}</div>
+                                        <div>
+                                          Пример в БД:{' '}
+                                          {option.data.example ||
+                                            'пустое значение'}
+                                        </div>
+                                      </>
+                                    }
+                                  >
+                                    <span>{option.label}</span>
+                                  </Tooltip>
+                                )}
+                              />
+                            </Form.Item>
+                          )}
+                          {columns[name]?.source !== 'static' && (
+                            <Button
+                              size="small"
+                              title="Правила форматирования"
+                              aria-label="Правила форматирования"
+                              icon={<FormatPainterOutlined />}
+                              style={{ flexShrink: 0 }}
+                              onClick={() => setFormattingColumnIndex(name)}
+                            />
+                          )}
                         </Col>
-                        <Col span={6} style={{ display: 'flex', gap: 4 }}>
+                        <Col
+                          span={4}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: 8,
+                          }}
+                        >
                           <Form.Item
                             {...rest}
                             name={[name, 'width']}
@@ -288,11 +439,12 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                                 message: 'Укажите целое число от 1',
                               },
                             ]}
-                            style={{ flex: 1 }}
+                            style={{ flex: 1, marginBottom: 0 }}
                           >
                             <InputNumber
                               aria-label={`Ширина колонки ${name + 1}`}
                               min={1}
+                              max={10}
                               precision={0}
                               style={{ width: '100%' }}
                             />
@@ -319,6 +471,45 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                   >
                     Добавить колонку
                   </Button>
+                  <Modal
+                    title="Правила форматирования"
+                    open={formattingColumnIndex !== null}
+                    onCancel={() => setFormattingColumnIndex(null)}
+                    onOk={() => setFormattingColumnIndex(null)}
+                    okText="Готово"
+                    cancelButtonProps={{ style: { display: 'none' } }}
+                  >
+                    {formattingColumnIndex !== null && (
+                      <>
+                        <Typography.Paragraph>
+                          Поле:{' '}
+                          {formattingOption
+                            ? `${formattingOption.label} (${formattingColumn?.field})`
+                            : formattingColumn?.field}
+                        </Typography.Paragraph>
+                        <Form.Item
+                          name={[
+                            'columns',
+                            formattingColumnIndex,
+                            'searchValue',
+                          ]}
+                          label="Искать в значении"
+                        >
+                          <Input placeholder=".jpeg, руб, .480." />
+                        </Form.Item>
+                        <Form.Item
+                          name={[
+                            'columns',
+                            formattingColumnIndex,
+                            'replaceValue',
+                          ]}
+                          label="Заменить на"
+                        >
+                          <Input />
+                        </Form.Item>
+                      </>
+                    )}
+                  </Modal>
                 </>
               )}
             </Form.List>

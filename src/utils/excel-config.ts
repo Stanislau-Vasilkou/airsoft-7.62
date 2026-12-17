@@ -2,7 +2,9 @@ import { IDBPDatabase } from 'idb'
 import { ExcelColumn, ExcelField } from '../models/types'
 import { AppDatabase, EXCEL_STORE_NAME } from '../services/indexedDb-service'
 
-export const EXCEL_FIELDS: { value: ExcelField; label: string }[] = [
+type StandardExcelField = Exclude<ExcelField, `detail:${string}`>
+
+export const EXCEL_FIELDS: { value: StandardExcelField; label: string }[] = [
   { value: 'id', label: 'ID товара' },
   { value: 'prefixedArticle', label: 'Артикул с префиксом z' },
   { value: 'article', label: 'Артикул' },
@@ -20,6 +22,25 @@ export const EXCEL_FIELDS: { value: ExcelField; label: string }[] = [
   { value: 'stock', label: 'Остаток: 0' },
   { value: 'deliveryTime', label: 'Срок поставки: 3-6 недель' },
 ]
+
+export const EXCEL_FIELD_EXAMPLES: Record<StandardExcelField, string> = {
+  id: '123',
+  prefixedArticle: 'zA1',
+  article: 'A1',
+  title: 'Товар',
+  price: '2 000 руб.',
+  convertedPrice: '90',
+  category: 'Категория',
+  parentCategory: 'Родитель',
+  path: '/catalog',
+  image: 'https://7-62.ru/image.jpg',
+  deleted: 'false',
+  details: 'Вес: 2 кг.\nМатериал: Сталь',
+  weight: '2',
+  empty: '',
+  stock: '0',
+  deliveryTime: '3-6 недель',
+}
 
 export const DEFAULT_EXCEL_WIDTH = 2
 
@@ -46,13 +67,25 @@ export const isValidExcelColumns = (value: unknown): value is ExcelColumn[] => {
     if (!column || typeof column !== 'object') {
       return false
     }
-    const { name, field, width } = column
+    const {
+      name,
+      field,
+      source,
+      staticValue,
+      searchValue,
+      replaceValue,
+      width,
+    } = column
     return (
       typeof name === 'string' &&
       name.trim().length > 0 &&
       typeof field === 'string' &&
       (EXCEL_FIELDS.some((option) => option.value === field) ||
         (field.startsWith('detail:') && field.slice(7).trim().length > 0)) &&
+      (source === undefined || source === 'field' || source === 'static') &&
+      (staticValue === undefined || typeof staticValue === 'string') &&
+      (searchValue === undefined || typeof searchValue === 'string') &&
+      (replaceValue === undefined || typeof replaceValue === 'string') &&
       Number.isInteger(width) &&
       width >= 1 &&
       width <= 10

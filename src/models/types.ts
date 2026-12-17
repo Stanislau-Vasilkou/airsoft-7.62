@@ -68,6 +68,10 @@ export type ExcelField =
 export type ExcelColumn = {
   name: string
   field: ExcelField
+  source?: 'field' | 'static'
+  staticValue?: string
+  searchValue?: string
+  replaceValue?: string
   width: number
 }
 
