@@ -471,40 +471,40 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                   >
                     Добавить колонку
                   </Button>
-                  <Modal
-                    title="Правила форматирования"
-                    open={formattingColumnIndex !== null}
-                    onCancel={() => setFormattingColumnIndex(null)}
-                    onOk={() => setFormattingColumnIndex(null)}
-                    okText="Готово"
-                    cancelButtonProps={{ style: { display: 'none' } }}
-                  >
-                    {formattingColumnIndex !== null && (
-                      <>
-                        <Typography.Paragraph>
-                          Поле:{' '}
-                          {formattingOption
-                            ? `${formattingOption.label} (${formattingColumn?.field})`
-                            : formattingColumn?.field}
-                        </Typography.Paragraph>
-                        <Form.Item
-                          name={[formattingColumnIndex, 'searchValue']}
-                          label="Искать в значении"
-                        >
-                          <Input placeholder=".jpeg, руб, .480." />
-                        </Form.Item>
-                        <Form.Item
-                          name={[formattingColumnIndex, 'replaceValue']}
-                          label="Заменить на"
-                        >
-                          <Input />
-                        </Form.Item>
-                      </>
-                    )}
-                  </Modal>
                 </>
               )}
             </Form.List>
+            <Modal
+              title="Правила форматирования"
+              open={formattingColumnIndex !== null}
+              onCancel={() => setFormattingColumnIndex(null)}
+              onOk={() => setFormattingColumnIndex(null)}
+              okText="Готово"
+              cancelButtonProps={{ style: { display: 'none' } }}
+            >
+              {formattingColumnIndex !== null && (
+                <>
+                  <Typography.Paragraph>
+                    Поле:{' '}
+                    {formattingOption
+                      ? `${formattingOption.label} (${formattingColumn?.field})`
+                      : formattingColumn?.field}
+                  </Typography.Paragraph>
+                  <Form.Item
+                    name={['columns', formattingColumnIndex, 'searchValue']}
+                    label="Искать в значении"
+                  >
+                    <Input placeholder=".jpeg, руб, .480." />
+                  </Form.Item>
+                  <Form.Item
+                    name={['columns', formattingColumnIndex, 'replaceValue']}
+                    label="Заменить на"
+                  >
+                    <Input />
+                  </Form.Item>
+                </>
+              )}
+            </Modal>
             <div style={{ textAlign: 'right', marginTop: 16 }}>
               <Button
                 type="primary"
