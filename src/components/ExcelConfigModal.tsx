@@ -488,21 +488,13 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                             : formattingColumn?.field}
                         </Typography.Paragraph>
                         <Form.Item
-                          name={[
-                            'columns',
-                            formattingColumnIndex,
-                            'searchValue',
-                          ]}
+                          name={[formattingColumnIndex, 'searchValue']}
                           label="Искать в значении"
                         >
                           <Input placeholder=".jpeg, руб, .480." />
                         </Form.Item>
                         <Form.Item
-                          name={[
-                            'columns',
-                            formattingColumnIndex,
-                            'replaceValue',
-                          ]}
+                          name={[formattingColumnIndex, 'replaceValue']}
                           label="Заменить на"
                         >
                           <Input />
