@@ -1,6 +1,13 @@
 import { DeleteOutlined, DownloadOutlined } from '@ant-design/icons'
 import { Button, Flex, Popconfirm, Tooltip, Typography } from 'antd'
-import React, { FC, memo, MouseEvent, useContext, useState } from 'react'
+import React, {
+  FC,
+  memo,
+  MouseEvent,
+  useContext,
+  useRef,
+  useState,
+} from 'react'
 import { useProductDBStore } from '../../hooks/db/useProductDBStore'
 import { useDownloadProductsDetails } from '../../hooks/useDownloadProductsDetails'
 import { useDownloadProductsInCategory } from '../../hooks/useDownloadProductsInCategory'
@@ -22,6 +29,7 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
   const [isSaveDbLoading, setIsSaveDbLoading] = useState(false)
   const [saveCount, setSaveCount] = useState(0)
   const [saveCountExecuted, setSaveCountExecuted] = useState(0)
+  const abortController = useRef<AbortController | null>(null)
 
   const { counts, title } = category
   const db = useContext(IndexedDbContext)
@@ -52,6 +60,11 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
 
   const handleDownloadProducts = async (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
+    if (abortController.current) {
+      return
+    }
+    const controller = new AbortController()
+    abortController.current = controller
     let savedCount = 0
     let totalCount = 0
     let refreshNeeded = false
@@ -59,12 +72,18 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
       const products = await getProductsListByCategories(
         getAllProductsLeafsPaths(category),
         userConfig.parserConcurrency,
+        controller.signal,
       )
 
       const detailsResult = await getProductsDetailsList(
         products.flatMap((result) => result.products),
         userConfig.parserConcurrency,
+        controller.signal,
       )
+      if (controller.signal.aborted) {
+        messageApi.info('Загрузка отменена. Данные не сохранены.')
+        return
+      }
 
       totalCount = detailsResult.products.length
       setSaveCount(totalCount)
@@ -90,12 +109,16 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
         )
       }
     } catch (err) {
-      console.error(err)
-      messageApi.error(
-        savedCount
-          ? `Ошибка загрузки или сохранения товаров. Сохранено ${savedCount} из ${totalCount}.`
-          : 'Ошибка загрузки или сохранения товаров',
-      )
+      if (controller.signal.aborted) {
+        messageApi.info('Загрузка отменена. Данные не сохранены.')
+      } else {
+        console.error(err)
+        messageApi.error(
+          savedCount
+            ? `Ошибка загрузки или сохранения товаров. Сохранено ${savedCount} из ${totalCount}.`
+            : 'Ошибка загрузки или сохранения товаров',
+        )
+      }
     } finally {
       if (refreshNeeded) {
         onChangeDbData()
@@ -105,6 +128,7 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
       setSaveCountExecuted(0)
       resetCategoriesCounter()
       resetProductDetailsCounter()
+      abortController.current = null
     }
   }
 
@@ -198,6 +222,8 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
         isSaveDbLoading={isSaveDbLoading}
         saveCount={saveCount}
         saveCountExecuted={saveCountExecuted}
+        canCancel={isCategoriesLoading || isProductDetailsLoading}
+        onCancel={() => abortController.current?.abort()}
       />
     </>
   )

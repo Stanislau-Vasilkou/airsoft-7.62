@@ -35,6 +35,18 @@ test('loads site pages through the same-origin proxy', () => {
   expect(axios.create().config.baseURL).toBe('/site-proxy/')
 })
 
+test('aborts a product request without reporting it as a failed page', async () => {
+  const instance = axios.create()
+  const controller = new AbortController()
+  controller.abort()
+
+  await expect(
+    getProductDetailsFromPage('product', controller.signal),
+  ).rejects.toHaveProperty('name', 'AbortError')
+  expect(instance.get).not.toHaveBeenCalled()
+  expect(messageApi.error).not.toHaveBeenCalled()
+})
+
 test('preserves products and the failed page when pagination fails again after a retry', async () => {
   const instance = axios.create()
   const firstPage = Array.from({ length: 30 }, (_, index) => ({

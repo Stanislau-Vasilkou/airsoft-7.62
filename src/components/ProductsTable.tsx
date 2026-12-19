@@ -173,7 +173,9 @@ export const ProductsTable: FC = () => {
         columns: columns,
         dataSource: products,
         loading,
-        scroll: { y: 'calc(100vh - 400px)' },
+        scroll: {
+          y: pathname === ROUTES.invalidProducts ? 335 : 'calc(100vh - 400px)',
+        },
         style: { width: '100%', height: '100%' },
         pagination:
           products.length > 10
@@ -185,7 +187,7 @@ export const ProductsTable: FC = () => {
               }
             : false,
       }),
-      [columns, loading],
+      [columns, loading, pathname],
     )
 
   const items: TabsProps['items'] = [

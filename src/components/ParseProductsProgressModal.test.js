@@ -8,8 +8,10 @@ jest.mock('antd', () => {
   const Container = ({ children }) => React.createElement('div', null, children)
   return {
     Flex: Container,
-    Modal: ({ open, children }) =>
-      open ? React.createElement('div', null, children) : null,
+    Modal: ({ open, children, footer }) =>
+      open ? React.createElement('div', null, children, footer) : null,
+    Button: ({ children, onClick }) =>
+      React.createElement('button', { onClick }, children),
     Progress: ({ percent, format }) =>
       React.createElement('div', { 'data-percent': percent }, format()),
     Typography: { Text: Container },
@@ -47,6 +49,45 @@ test('displays the number and percentage of committed products while saving', as
     'Повторных карточек с одинаковым ID: 12',
   )
   expect(container.querySelector('[data-percent]').dataset.percent).toBe('98')
+  await act(async () => root.unmount())
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
+
+test('shows a cancel action only for cancellable loading', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const onCancel = jest.fn()
+  const container = document.createElement('div')
+  const root = createRoot(container)
+
+  await act(async () => {
+    root.render(
+      React.createElement(ParseProductsProgressModal, {
+        show: true,
+        categoriesCount: 1,
+        categoriesCountEx: 0,
+        failedCategoriesCount: 0,
+        failedCategoriesExecuted: 0,
+        productDetailsCount: 0,
+        productDetailsCountEx: 0,
+        duplicateProductsCount: 0,
+        failedRequestsCount: 0,
+        failedRequestsExecuted: 0,
+        isSaveDbLoading: false,
+        saveCount: 0,
+        saveCountExecuted: 0,
+        canCancel: true,
+        onCancel,
+      }),
+    )
+  })
+
+  const cancelButton = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Отменить загрузку',
+  )
+  expect(cancelButton).toBeDefined()
+  await act(async () => cancelButton.click())
+  expect(onCancel).toHaveBeenCalledTimes(1)
+
   await act(async () => root.unmount())
   delete globalThis.IS_REACT_ACT_ENVIRONMENT
 })

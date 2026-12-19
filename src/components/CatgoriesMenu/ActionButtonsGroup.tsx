@@ -51,16 +51,19 @@ export const ActionButtonsGroup: FC<Props> = ({
     'upload' | 'export' | null
   >(null)
   const [isUpdating, setIsUpdating] = useState(false)
+  const [isCategoriesLoading, setIsCategoriesLoading] = useState(false)
   const [isSaveDbLoading, setIsSaveDbLoading] = useState(false)
   const [saveCount, setSaveCount] = useState(0)
   const [saveCountExecuted, setSaveCountExecuted] = useState(0)
   const updateInProgress = useRef(false)
+  const updateAbortController = useRef<AbortController | null>(null)
+  const categoriesAbortController = useRef<AbortController | null>(null)
   const userConfig = useContext(UserConfigContext)
   const navigate = useNavigate()
 
   const db = useContext(IndexedDbContext)
 
-  const { addCategory } = useCategoryDBStore(db)
+  const { addCategories } = useCategoryDBStore(db)
 
   const { getAllProducts, addProducts, findAllByCategoryPath } =
     useProductDBStore(db)
@@ -208,10 +211,12 @@ export const ActionButtonsGroup: FC<Props> = ({
   }
 
   const handleUpdatePrices = async () => {
-    if (updateInProgress.current) {
+    if (updateInProgress.current || categoriesAbortController.current) {
       return
     }
     updateInProgress.current = true
+    const abortController = new AbortController()
+    updateAbortController.current = abortController
     setIsUpdating(true)
     let hasChanges = false
     let savedCount = 0
@@ -227,13 +232,18 @@ export const ActionButtonsGroup: FC<Props> = ({
       const results = await getProductsListByCategories(
         paths,
         userConfig.parserConcurrency,
+        abortController.signal,
       )
       const { updatedProducts, newProducts, deletedProducts, failedPaths } =
         prepareProductsUpdate(storedProducts, paths, results)
       const detailsResult = await getProductsDetailsList(
         newProducts,
         userConfig.parserConcurrency,
+        abortController.signal,
       )
+      if (abortController.signal.aborted) {
+        return
+      }
 
       const productsToSave = [
         ...updatedProducts,
@@ -275,12 +285,16 @@ export const ActionButtonsGroup: FC<Props> = ({
         duration: 8,
       })
     } catch (err) {
-      console.error(err)
-      messageApi.error(
-        savedCount
-          ? `Ошибка обновления товаров и цен. Сохранено ${savedCount} из ${totalCount}.`
-          : 'Ошибка обновления товаров и цен',
-      )
+      if (abortController.signal.aborted) {
+        messageApi.info('Загрузка отменена. Данные не сохранены.')
+      } else {
+        console.error(err)
+        messageApi.error(
+          savedCount
+            ? `Ошибка обновления товаров и цен. Сохранено ${savedCount} из ${totalCount}.`
+            : 'Ошибка обновления товаров и цен',
+        )
+      }
     } finally {
       if (hasChanges) {
         onChangeDbData()
@@ -291,6 +305,7 @@ export const ActionButtonsGroup: FC<Props> = ({
       setIsUpdating(false)
       resetCategoriesCounter()
       resetProductDetailsCounter()
+      updateAbortController.current = null
       updateInProgress.current = false
     }
   }
@@ -314,15 +329,36 @@ export const ActionButtonsGroup: FC<Props> = ({
   }
 
   const handleGetCategoriesFromPage = async () => {
-    const parsedCategories = (await getCategoriesFromPage()) || []
-
-    for (const category of parsedCategories) {
-      await addCategory(category)
+    if (categoriesAbortController.current || updateInProgress.current) {
+      return
     }
+    const abortController = new AbortController()
+    categoriesAbortController.current = abortController
+    setIsCategoriesLoading(true)
+    try {
+      const parsedCategories =
+        (await getCategoriesFromPage(abortController.signal)) || []
+      if (abortController.signal.aborted) {
+        messageApi.info('Загрузка отменена. Данные не сохранены.')
+        return
+      }
 
-    onChangeDbData()
+      setIsCategoriesLoading(false)
+      await addCategories(parsedCategories)
+      onChangeDbData()
 
-    messageApi.info('Список категорий успешно обновлен')
+      messageApi.info('Список категорий успешно обновлен')
+    } catch (err) {
+      if (abortController.signal.aborted) {
+        messageApi.info('Загрузка отменена. Данные не сохранены.')
+      } else {
+        console.error(err)
+        messageApi.error('Ошибка обновления списка категорий')
+      }
+    } finally {
+      categoriesAbortController.current = null
+      setIsCategoriesLoading(false)
+    }
   }
 
   const handleUploadToGoogleDriveClick = async () => {
@@ -434,9 +470,9 @@ export const ActionButtonsGroup: FC<Props> = ({
     <Flex vertical gap={10} style={{ width: '100%' }}>
       {messageContext}
       <ParseProductsProgressModal
-        show={isUpdating}
-        categoriesCount={categoriesCount}
-        categoriesCountEx={categoriesCountEx}
+        show={isUpdating || isCategoriesLoading}
+        categoriesCount={isCategoriesLoading ? 1 : categoriesCount}
+        categoriesCountEx={isCategoriesLoading ? 0 : categoriesCountEx}
         failedCategoriesCount={failedCategoriesCount}
         failedCategoriesExecuted={failedCategoriesExecuted}
         productDetailsCount={productDetailsCount}
@@ -448,6 +484,11 @@ export const ActionButtonsGroup: FC<Props> = ({
         isSaveDbLoading={isSaveDbLoading}
         saveCount={saveCount}
         saveCountExecuted={saveCountExecuted}
+        canCancel={isCategoriesLoading || (isUpdating && !isSaveDbLoading)}
+        onCancel={() => {
+          categoriesAbortController.current?.abort()
+          updateAbortController.current?.abort()
+        }}
       />
       <Button
         onClick={handleGetCategoriesFromPage}

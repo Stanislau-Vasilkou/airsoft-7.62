@@ -52,7 +52,7 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
   const [formattingColumnIndex, setFormattingColumnIndex] = useState<
     number | null
   >(null)
-  const columns = Form.useWatch('columns', form) || []
+  const columns = Form.useWatch('columns', { form, preserve: true }) || []
 
   useEffect(() => {
     let active = true
@@ -143,11 +143,8 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
     ? options.find(({ value }) => value === formattingColumn.field)
     : undefined
 
-  const handleSave = async ({
-    columns: values,
-  }: {
-    columns: ExcelColumn[]
-  }) => {
+  const handleSave = async () => {
+    const values = form.getFieldValue('columns')
     if (!isValidExcelColumns(values)) {
       messageApi.error('Проверьте настройки колонок Excel')
       return
@@ -411,6 +408,11 @@ export const ExcelConfigModal: FC<Props> = ({ onCancel, onSaved }) => {
                           {columns[name]?.source !== 'static' && (
                             <Button
                               size="small"
+                              type={
+                                columns[name]?.searchValue
+                                  ? 'primary'
+                                  : 'default'
+                              }
                               title="Правила форматирования"
                               aria-label="Правила форматирования"
                               icon={<FormatPainterOutlined />}

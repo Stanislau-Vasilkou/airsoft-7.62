@@ -1,4 +1,4 @@
-import { Flex, Modal, Progress, Typography } from 'antd'
+import { Button, Flex, Modal, Progress, Typography } from 'antd'
 import React, { FC } from 'react'
 
 const getPercent = (count: number, countEx: number) =>
@@ -24,6 +24,8 @@ type Props = {
   isSaveDbLoading: boolean
   saveCount: number
   saveCountExecuted: number
+  canCancel?: boolean
+  onCancel?: () => void
 }
 
 export const ParseProductsProgressModal: FC<Props> = ({
@@ -41,9 +43,22 @@ export const ParseProductsProgressModal: FC<Props> = ({
   isSaveDbLoading,
   saveCount,
   saveCountExecuted,
+  canCancel = false,
+  onCancel,
 }) => {
   return (
-    <Modal open={show} closable={false} footer={null} destroyOnHidden>
+    <Modal
+      open={show}
+      closable={false}
+      footer={
+        canCancel ? (
+          <Button danger onClick={onCancel}>
+            Отменить загрузку
+          </Button>
+        ) : null
+      }
+      destroyOnHidden
+    >
       <Flex gap={20} justify="center" align="center" vertical>
         {categoriesCount > 0 && (
           <Flex gap={8} vertical>

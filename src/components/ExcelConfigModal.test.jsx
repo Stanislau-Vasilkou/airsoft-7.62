@@ -29,6 +29,7 @@ jest.mock('antd', () => {
     Row: component('grid/row'),
     Select: component('select'),
     Spin: component('spin'),
+    Switch: component('switch'),
     Tooltip: component('tooltip'),
     Typography: component('typography'),
   }
@@ -81,7 +82,7 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
     id: 'config',
     columns: [
       { name: 'Старое имя', field: 'title', width: 3 },
-      { name: 'Код', field: 'id', width: 5 },
+      { name: 'Код', field: 'id', searchValue: '.jpg', width: 5 },
       { name: 'Путь', field: 'path', width: 4 },
     ],
   })
@@ -123,6 +124,44 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
     expect(input.value).toBe('Старое имя')
     const field = document.querySelector('[aria-label="Значение колонки 1"]')
     const width = document.querySelector('[aria-label="Ширина колонки 1"]')
+    const formattingButtons = () =>
+      document.querySelectorAll('[aria-label="Правила форматирования"]')
+    expect(formattingButtons()[0].classList.contains('ant-btn-primary')).toBe(
+      false,
+    )
+    expect(formattingButtons()[1].classList.contains('ant-btn-primary')).toBe(
+      true,
+    )
+    await act(async () => {
+      formattingButtons()[0].click()
+      await wait()
+    })
+    const searchInput = document.querySelector(
+      'input[placeholder=".jpeg, руб, .480."]',
+    )
+    const setSearchValue = async (value) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        ).set.call(searchInput, value)
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    await setSearchValue(' ')
+    expect(formattingButtons()[0].classList.contains('ant-btn-primary')).toBe(
+      true,
+    )
+    await setSearchValue('')
+    expect(formattingButtons()[0].classList.contains('ant-btn-primary')).toBe(
+      false,
+    )
+    await act(async () => {
+      Array.from(document.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Готово')
+        .click()
+      await wait()
+    })
     expect(field.getAttribute('role')).toBe('combobox')
     expect(width.getAttribute('role')).toBe('spinbutton')
     expect(width.value).toBe('3')
@@ -263,6 +302,9 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
     expect(document.querySelector('[aria-label="Имя колонки 2"]').value).toBe(
       'Название товара',
     )
+    expect(formattingButtons()[2].classList.contains('ant-btn-primary')).toBe(
+      true,
+    )
     await act(async () => {
       form.dispatchEvent(
         new Event('submit', { bubbles: true, cancelable: true }),
@@ -274,8 +316,13 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
       id: 'config',
       columns: [
         { name: 'Путь', field: 'path', width: 4 },
-        { name: 'Название товара', field: 'detail:Материал', width: 7 },
-        { name: 'Код', field: 'id', width: 5 },
+        {
+          name: 'Название товара',
+          field: 'detail:Материал',
+          searchValue: '',
+          width: 7,
+        },
+        { name: 'Код', field: 'id', searchValue: '.jpg', width: 5 },
       ],
     })
     const saved = await db.get('excel', 'config')
@@ -310,6 +357,9 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
     )
     expect(document.querySelector('[aria-label="Имя колонки 2"]').value).toBe(
       'Название товара',
+    )
+    expect(formattingButtons()[2].classList.contains('ant-btn-primary')).toBe(
+      true,
     )
   } finally {
     await act(async () => root.unmount())

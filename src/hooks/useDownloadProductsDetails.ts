@@ -3,6 +3,14 @@ import { useState } from 'react'
 import { Product } from '../models/types'
 import { getProductDetailsFromPage } from '../services/api/page-loaders-service'
 
+const throwIfAborted = (signal?: AbortSignal) => {
+  if (signal?.aborted) {
+    const error = new Error('Загрузка отменена')
+    error.name = 'AbortError'
+    throw error
+  }
+}
+
 export const useDownloadProductsDetails = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [count, setCount] = useState(0)
@@ -14,6 +22,7 @@ export const useDownloadProductsDetails = () => {
   const getProductsDetailsList = async (
     products: Product[],
     limitCount = 10,
+    signal?: AbortSignal,
   ): Promise<{
     products: Product[]
     failedIds: string[]
@@ -35,7 +44,11 @@ export const useDownloadProductsDetails = () => {
       const failedProducts = await Promise.all(
         uniqueProducts.map((product) =>
           limit(async () => {
-            const productDetails = await getProductDetailsFromPage(product.id)
+            throwIfAborted(signal)
+            const productDetails = signal
+              ? await getProductDetailsFromPage(product.id, signal)
+              : await getProductDetailsFromPage(product.id)
+            throwIfAborted(signal)
             productsWithDetails.set(product.id, {
               ...product,
               ...productDetails,
@@ -48,6 +61,7 @@ export const useDownloadProductsDetails = () => {
           }),
         ),
       )
+      throwIfAborted(signal)
       const retryProducts = Array.from(
         new Map(
           failedProducts
@@ -60,7 +74,11 @@ export const useDownloadProductsDetails = () => {
       const retryResults = await Promise.all(
         retryProducts.map((product) =>
           limit(async () => {
-            const productDetails = await getProductDetailsFromPage(product.id)
+            throwIfAborted(signal)
+            const productDetails = signal
+              ? await getProductDetailsFromPage(product.id, signal)
+              : await getProductDetailsFromPage(product.id)
+            throwIfAborted(signal)
             if (productDetails) {
               productsWithDetails.set(product.id, {
                 ...product,
@@ -73,6 +91,7 @@ export const useDownloadProductsDetails = () => {
           }),
         ),
       )
+      throwIfAborted(signal)
 
       return {
         products: uniqueProducts.map(

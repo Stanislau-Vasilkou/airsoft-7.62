@@ -28,10 +28,10 @@ jest.mock('antd', () => {
     Flex: Container,
     message: { useMessage: () => [{}, null] },
     Modal: () => null,
-    Table: ({ dataSource }) =>
+    Table: ({ dataSource, scroll }) =>
       React.createElement(
         'div',
-        { 'data-table': true },
+        { 'data-table': true, 'data-scroll-y': scroll?.y },
         dataSource.map(({ id, title }) =>
           React.createElement('div', { key: id }, title),
         ),
@@ -97,6 +97,7 @@ test('shows the banner above invalid products and clarifies price-only errors', 
   expect(
     alert.compareDocumentPosition(container.querySelector('[data-table]')),
   ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(container.querySelector('[data-table]').dataset.scrollY).toBe('335')
   expect(container.textContent).toContain('Без артикула')
   expect(container.textContent).toContain('Без цены')
   expect(container.textContent).not.toContain('Корректный')

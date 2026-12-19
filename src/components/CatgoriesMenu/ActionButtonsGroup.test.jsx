@@ -9,6 +9,8 @@ const mockGetAllProducts = jest.fn()
 const mockGetProductsListByCategories = jest.fn()
 const mockGetProductsDetailsList = jest.fn()
 const mockAddProducts = jest.fn()
+const mockAddCategories = jest.fn()
+const mockGetCategoriesFromPage = jest.fn()
 const mockResetCategories = jest.fn()
 const mockResetDetails = jest.fn()
 const mockMessageOpen = jest.fn()
@@ -67,7 +69,7 @@ jest.mock('antd', () => {
   }
 })
 jest.mock('../../hooks/db/useCategoryDBStore', () => ({
-  useCategoryDBStore: () => ({ addCategory: jest.fn() }),
+  useCategoryDBStore: () => ({ addCategories: mockAddCategories }),
 }))
 jest.mock('../../hooks/db/useDbBackup', () => ({
   useDbBackup: () => ({
@@ -107,10 +109,22 @@ jest.mock('../../services/api/google-drive-service', () => ({
   updateFileInDrive: (...args) => mockUpdateFileInDrive(...args),
   uploadFileToDrive: (...args) => mockUploadFileToDrive(...args),
 }))
-jest.mock('../../services/api/page-loaders-service', () => ({}))
-jest.mock('../ParseProductsProgressModal', () => ({
-  ParseProductsProgressModal: () => null,
+jest.mock('../../services/api/page-loaders-service', () => ({
+  getCategoriesFromPage: (...args) => mockGetCategoriesFromPage(...args),
 }))
+jest.mock('../ParseProductsProgressModal', () => {
+  const React = jest.requireActual('react')
+  return {
+    ParseProductsProgressModal: ({ canCancel, onCancel }) =>
+      canCancel
+        ? React.createElement(
+            'button',
+            { 'data-cancel-download': true, onClick: onCancel },
+            'Отменить загрузку',
+          )
+        : null,
+  }
+})
 
 test.each([[[]], [['/category/selected']]])(
   'updates all saved categories independently of selection %j',
@@ -155,15 +169,135 @@ test.each([[[]], [['/category/selected']]])(
     }
 
     await act(async () => button.click())
-    expect(mockGetProductsListByCategories).toHaveBeenCalledWith([
-      '/category/selected',
-      '/category/other',
-    ])
+    expect(mockGetProductsListByCategories).toHaveBeenCalledWith(
+      ['/category/selected', '/category/other'],
+      undefined,
+      expect.any(AbortSignal),
+    )
 
     await act(async () => root.unmount())
     delete globalThis.IS_REACT_ACT_ENVIRONMENT
   },
 )
+
+test('cancels a category listing download without saving partial products', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  mockGetAllProducts.mockResolvedValue([
+    { id: 'existing', path: '/category/a', price: '10' },
+  ])
+  mockGetProductsListByCategories.mockImplementation(
+    (paths, limit, signal) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          const error = new Error('aborted')
+          error.name = 'AbortError'
+          reject(error)
+        })
+      }),
+  )
+
+  await act(async () => {
+    root.render(
+      <ActionButtonsGroup selectedCategories={[]} onChangeDbData={jest.fn()} />,
+    )
+  })
+
+  const updateButton = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent.includes('Обновить товары и цены'),
+  )
+  await act(async () => {
+    updateButton.click()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  const cancelButton = container.querySelector('[data-cancel-download]')
+  expect(cancelButton).toBeDefined()
+
+  await act(async () => {
+    cancelButton.click()
+    await Promise.resolve()
+  })
+  expect(mockAddProducts).not.toHaveBeenCalled()
+
+  await act(async () => root.unmount())
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
+
+test('saves categories only after the catalog request completes', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const categories = [{ id: 'category-a' }]
+  mockGetCategoriesFromPage.mockResolvedValue(categories)
+  mockAddCategories.mockResolvedValue()
+  const onChangeDbData = jest.fn()
+
+  await act(async () => {
+    root.render(
+      <ActionButtonsGroup
+        selectedCategories={[]}
+        onChangeDbData={onChangeDbData}
+      />,
+    )
+  })
+
+  const loadButton = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent.includes('Обновить список категорий с 7.62'),
+  )
+  await act(async () => loadButton.click())
+
+  expect(mockGetCategoriesFromPage).toHaveBeenCalledWith(
+    expect.any(AbortSignal),
+  )
+  expect(mockAddCategories).toHaveBeenCalledWith(categories)
+  expect(onChangeDbData).toHaveBeenCalledTimes(1)
+
+  await act(async () => root.unmount())
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
+
+test('cancels the catalog request without saving categories', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  mockGetCategoriesFromPage.mockImplementation(
+    (signal) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          const error = new Error('aborted')
+          error.name = 'AbortError'
+          reject(error)
+        })
+      }),
+  )
+
+  await act(async () => {
+    root.render(
+      <ActionButtonsGroup selectedCategories={[]} onChangeDbData={jest.fn()} />,
+    )
+  })
+
+  const loadButton = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent.includes('Обновить список категорий с 7.62'),
+  )
+  await act(async () => {
+    loadButton.click()
+    await Promise.resolve()
+  })
+  const cancelButton = container.querySelector('[data-cancel-download]')
+  expect(cancelButton).toBeDefined()
+
+  await act(async () => {
+    cancelButton.click()
+    await Promise.resolve()
+  })
+  expect(mockAddCategories).not.toHaveBeenCalled()
+
+  await act(async () => root.unmount())
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
 
 test('uses the saved backup folder and reports a restore failure', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true

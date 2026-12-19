@@ -23,7 +23,8 @@ export default async (request) => {
     })
     const headers = new Headers({
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Security-Policy':
+        "default-src 'none'; img-src https: data:; style-src https: 'unsafe-inline'; font-src https: data:; frame-ancestors 'self'; sandbox allow-same-origin",
       'X-Content-Type-Options': 'nosniff',
     })
     const contentType = response.headers.get('content-type')

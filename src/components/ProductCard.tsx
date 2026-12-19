@@ -10,6 +10,7 @@ import {
 } from 'antd'
 import React, {
   forwardRef,
+  SyntheticEvent,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -31,6 +32,17 @@ type Props = {
 
 export type ProductCardRef = {
   validateArticle: () => boolean
+}
+
+const handleProductPreviewLoad = (event: SyntheticEvent<HTMLIFrameElement>) => {
+  const frameDocument = event.currentTarget.contentDocument
+  if (!frameDocument?.body) {
+    return
+  }
+
+  const productPage = frameDocument.querySelector('article.product_page')
+  frameDocument.body.replaceChildren(...(productPage ? [productPage] : []))
+  frameDocument.body.style.margin = '0'
 }
 
 export const ProductCard = forwardRef<ProductCardRef, Props>(
@@ -155,7 +167,9 @@ export const ProductCard = forwardRef<ProductCardRef, Props>(
           >
             <iframe
               title={`Просмотр товара ${product.title}`}
-              src={PARSED_SITE_URL + '/' + product.id}
+              src={`/site-proxy/${product.id}`}
+              sandbox="allow-same-origin"
+              onLoad={handleProductPreviewLoad}
               style={{
                 width: '125%',
                 height: 500,

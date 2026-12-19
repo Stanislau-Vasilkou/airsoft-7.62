@@ -91,7 +91,13 @@ export const ConfigFormModal: FC<Props> = ({
           </Form.Item>
         </Flex>
 
-        <Flex justify="space-between" gap={12} wrap="wrap">
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1.4fr) repeat(2, minmax(0, 1fr))',
+            gap: 12,
+          }}
+        >
           <Form.Item<UserConfig>
             label={
               <Tooltip title="Максимальное количество запросов парсера, выполняемых одновременно.">
@@ -104,20 +110,20 @@ export const ConfigFormModal: FC<Props> = ({
               { type: 'integer', min: 1, message: 'Укажите целое число от 1' },
             ]}
           >
-            <InputNumber min={1} precision={0} />
+            <InputNumber min={1} precision={0} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item<UserConfig>
-            label="Минимальный интервал запроса (сек.)"
+            label="Мин. интервал (сек.)"
             name="requestIntervalMin"
             rules={[
               { required: true, message: requiredFieldMessage },
               { type: 'integer', min: 0, message: 'Укажите целое число от 0' },
             ]}
           >
-            <InputNumber min={0} precision={0} />
+            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item<UserConfig>
-            label="Максимальный интервал запроса (сек.)"
+            label="Макс. интервал (сек.)"
             name="requestIntervalMax"
             dependencies={['requestIntervalMin']}
             rules={[
@@ -140,9 +146,9 @@ export const ConfigFormModal: FC<Props> = ({
               }),
             ]}
           >
-            <InputNumber min={0} precision={0} />
+            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-        </Flex>
+        </div>
 
         <Form.Item<UserConfig>
           label={
@@ -167,9 +173,15 @@ export const ConfigFormModal: FC<Props> = ({
           />
         </Form.Item>
 
-        <Button onClick={() => setShowExcelConfig(true)}>
-          Конфигурация Excel файла
-        </Button>
+        <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+          <Button
+            color="green"
+            variant="solid"
+            onClick={() => setShowExcelConfig(true)}
+          >
+            Конфигурация Excel файла
+          </Button>
+        </Flex>
 
         <Form.Item<UserConfig>
           label={
