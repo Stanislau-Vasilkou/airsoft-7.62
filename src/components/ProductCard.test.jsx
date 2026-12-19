@@ -44,7 +44,7 @@ jest.mock('antd', () => {
   }
 })
 
-test('shows only the product article in the same-origin preview frame', async () => {
+test('loads the product preview immediately and shows only its article', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const container = document.createElement('div')
   const root = createRoot(container)
@@ -66,12 +66,9 @@ test('shows only the product article in the same-origin preview frame', async ()
     )
   })
 
-  const previewButton = Array.from(container.querySelectorAll('button')).find(
-    (button) => button.textContent === 'Просмотреть тут',
-  )
-  await act(async () => previewButton.click())
-
   const iframe = container.querySelector('iframe')
+  expect(iframe).not.toBeNull()
+  expect(container.textContent).not.toContain('Просмотреть тут')
   expect(iframe.getAttribute('src')).toBe('/site-proxy/product/example')
   expect(iframe.getAttribute('sandbox')).toBe('allow-same-origin')
 
@@ -89,6 +86,31 @@ test('shows only the product article in the same-origin preview frame', async ()
     frameDocument.body.firstElementChild.matches('article.product_page'),
   ).toBe(true)
   expect(frameDocument.body.textContent).toBe('Product')
+
+  await act(async () => {
+    root.render(
+      <ProductCard
+        product={{
+          id: 'product/another',
+          title: 'Another product',
+          category: 'Category',
+          parentCategory: 'Parent',
+          path: '/category/example',
+          price: '10',
+          image: '',
+        }}
+        onSubmit={jest.fn()}
+      />,
+    )
+  })
+  expect(container.querySelector('iframe').getAttribute('src')).toBe(
+    '/site-proxy/product/another',
+  )
+
+  await act(async () => {
+    root.render(<ProductCard product={{}} onSubmit={jest.fn()} />)
+  })
+  expect(container.querySelector('iframe')).toBeNull()
 
   await act(async () => root.unmount())
   delete globalThis.IS_REACT_ACT_ENVIRONMENT

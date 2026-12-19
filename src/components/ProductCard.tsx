@@ -47,7 +47,6 @@ const handleProductPreviewLoad = (event: SyntheticEvent<HTMLIFrameElement>) => {
 
 export const ProductCard = forwardRef<ProductCardRef, Props>(
   ({ product, onSubmit }, ref) => {
-    const [showProductPreview, setShowProductPreview] = useState(false)
     const [article, setArticle] = useState(product.article || '')
     const [articleError, setArticleError] = useState(false)
     const [price, setPrice] = useState(product.price)
@@ -65,7 +64,6 @@ export const ProductCard = forwardRef<ProductCardRef, Props>(
     )
 
     useEffect(() => {
-      setShowProductPreview(false)
       setArticle(product.article || '')
       setArticleError(false)
       setPrice(product.price)
@@ -147,15 +145,7 @@ export const ProductCard = forwardRef<ProductCardRef, Props>(
           Открыть на сайте
         </Typography.Link>
         <Descriptions column={2} bordered size="small" items={items} />
-        <Flex gap={8}>
-          <Button
-            size="small"
-            onClick={() => setShowProductPreview((visible) => !visible)}
-          >
-            {showProductPreview ? 'Скрыть' : 'Просмотреть тут'}
-          </Button>
-        </Flex>
-        {showProductPreview && (
+        {product.id && (
           <div
             style={{
               width: '100%',
