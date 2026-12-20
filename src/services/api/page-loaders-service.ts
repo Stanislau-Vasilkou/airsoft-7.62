@@ -16,6 +16,7 @@ let nextRequestAt = 0
 const axiosConfig: AxiosRequestConfig = {
   baseURL: '/site-proxy/',
   responseType: 'text',
+  timeout: 7000,
   paramsSerializer: (params) => qs.stringify(params, { indices: false }),
 }
 
@@ -59,7 +60,7 @@ const waitForAbortableDelay = (wait: number, signal?: AbortSignal) =>
 instance.interceptors.response.use(
   (response) => response.data,
   (err) => {
-    return Promise.reject(err.response)
+    return Promise.reject(err)
   },
 )
 
@@ -127,6 +128,10 @@ export const getAllPaginatedProductsDataFromPage = async (
     if (signal?.aborted) {
       throw createAbortError()
     }
+    console.error(
+      `Ошибка при запросе к странице ${page} категории ${path}`,
+      err,
+    )
     messageApi.error(`Ошибка при запросе к странице ${page} категории ${path}`)
     return { products: acc, failedPage: page }
   }
@@ -149,6 +154,7 @@ export const getProductDetailsFromPage = async (
     if (signal?.aborted) {
       throw createAbortError()
     }
+    console.error(`Ошибка при запросе к продукту id: ${id}`, err)
     messageApi.error(`Ошибка при запросе к продукту id: ${id}`)
   }
 }
@@ -169,6 +175,7 @@ export const getCategoriesFromPage = async (
     if (signal?.aborted) {
       throw createAbortError()
     }
+    console.error('Ошибка при получении каталога товаров', err)
     messageApi.error(`Ошибка при получении каталога товаров`)
   }
 }

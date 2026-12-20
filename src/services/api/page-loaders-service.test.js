@@ -11,7 +11,13 @@ import {
 jest.mock('axios', () => {
   const instance = {
     get: jest.fn(),
-    interceptors: { response: { use: jest.fn() } },
+    interceptors: {
+      response: {
+        use: (onSuccess, onError) => {
+          instance.onError = onError
+        },
+      },
+    },
   }
   return {
     create: (config) => {
@@ -33,6 +39,28 @@ jest.mock('../antd-message-service', () => ({
 
 test('loads site pages through the same-origin proxy', () => {
   expect(axios.create().config.baseURL).toBe('/site-proxy/')
+  expect(axios.create().config.timeout).toBe(12000)
+})
+
+test('preserves the original error when the request times out without a response', async () => {
+  const instance = axios.create()
+  const error = Object.assign(new Error('timeout of 12000ms exceeded'), {
+    code: 'ECONNABORTED',
+  })
+
+  await expect(instance.onError(error)).rejects.toBe(error)
+  instance.get.mockRejectedValueOnce(error)
+  const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  try {
+    await expect(getProductDetailsFromPage('product')).resolves.toBeUndefined()
+    expect(log).toHaveBeenCalledWith(
+      'Ошибка при запросе к продукту id: product',
+      error,
+    )
+    expect(messageApi.error).toHaveBeenCalled()
+  } finally {
+    log.mockRestore()
+  }
 })
 
 test('aborts a product request without reporting it as a failed page', async () => {
@@ -48,6 +76,7 @@ test('aborts a product request without reporting it as a failed page', async () 
 })
 
 test('preserves products and the failed page when pagination fails again after a retry', async () => {
+  const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
   const instance = axios.create()
   const firstPage = Array.from({ length: 30 }, (_, index) => ({
     id: `first-${index}`,
@@ -81,6 +110,7 @@ test('preserves products and the failed page when pagination fails again after a
     instance.get.mock.calls.map(([, options]) => options.params.page),
   ).toEqual([1, 2, 2, 3])
   expect(messageApi.error).toHaveBeenCalledTimes(2)
+  log.mockRestore()
 })
 
 test('spaces site requests by the configured random interval', async () => {

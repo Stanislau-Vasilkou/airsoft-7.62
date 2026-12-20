@@ -17,6 +17,7 @@ type Props = {
   failedCategoriesExecuted: number
   productDetailsCount: number
   productDetailsCountEx: number
+  productDetailsFailedCount: number
   productDetailsLabel?: string
   duplicateProductsCount: number
   failedRequestsCount: number
@@ -36,6 +37,7 @@ export const ParseProductsProgressModal: FC<Props> = ({
   failedCategoriesExecuted,
   productDetailsCount,
   productDetailsCountEx,
+  productDetailsFailedCount,
   productDetailsLabel = 'Загрузка информации о продуктах',
   duplicateProductsCount,
   failedRequestsCount,
@@ -99,6 +101,9 @@ export const ParseProductsProgressModal: FC<Props> = ({
               showInfo
               size={[300, 20]}
             />
+            {productDetailsFailedCount > 0 && (
+              <Text>{`Ошибок при первой загрузке: ${productDetailsFailedCount}`}</Text>
+            )}
           </Flex>
         )}
 

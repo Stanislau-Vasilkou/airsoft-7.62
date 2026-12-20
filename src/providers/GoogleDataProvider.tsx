@@ -57,7 +57,7 @@ export const GoogleDataProvider: FC<PropsWithChildren> = ({ children }) => {
   return (
     <>
       {children}
-      {!isAuthorized && <GoogleAuthModal onAuthorize={login} />}
+      {/*{!isAuthorized && <GoogleAuthModal onAuthorize={login} />}*/}
     </>
   )
 }

@@ -81,6 +81,7 @@ export const ActionButtonsGroup: FC<Props> = ({
     getProductsDetailsList,
     count: productDetailsCount,
     countExecuted: productDetailsCountEx,
+    initialFailedCount: productDetailsFailedCount,
     failedRequestsCount,
     failedRequestsExecuted,
     duplicateCount,
@@ -480,6 +481,7 @@ export const ActionButtonsGroup: FC<Props> = ({
         failedCategoriesExecuted={failedCategoriesExecuted}
         productDetailsCount={productDetailsCount}
         productDetailsCountEx={productDetailsCountEx}
+        productDetailsFailedCount={productDetailsFailedCount}
         duplicateProductsCount={duplicateCount}
         productDetailsLabel="Загрузка информации о новых товарах"
         failedRequestsCount={failedRequestsCount}

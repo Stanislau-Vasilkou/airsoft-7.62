@@ -183,16 +183,6 @@ export const ConfigFormModal: FC<Props> = ({
           />
         </Form.Item>
 
-        <Flex justify="flex-end" style={{ marginBottom: 12 }}>
-          <Button
-            color="green"
-            variant="solid"
-            onClick={() => setShowExcelConfig(true)}
-          >
-            Конфигурация Excel файла
-          </Button>
-        </Flex>
-
         <Form.Item<UserConfig>
           label={
             <Tooltip title="ID Excel-файла в Google Drive, который приложение обновляет при выгрузке товаров. Скопируйте значение из URL файла или используйте ссылку «Проверить».">
@@ -218,17 +208,47 @@ export const ConfigFormModal: FC<Props> = ({
           />
         </Form.Item>
 
-        <Form.Item<UserConfig>
-          label={
-            <Tooltip title="Имя локального Excel-файла, который будет скачан при экспорте товаров. Расширение .xlsx добавляется автоматически.">
-              Имя Excel файла
-            </Tooltip>
-          }
-          name="excelFileName"
-          rules={[{ required: true, message: requiredFieldMessage }]}
+        <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+          <Button
+            color="green"
+            variant="solid"
+            onClick={() => setShowExcelConfig(true)}
+          >
+            Конфигурация Excel файла
+          </Button>
+        </Flex>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: 12,
+          }}
         >
-          <Input />
-        </Form.Item>
+          <Form.Item<UserConfig>
+            label={
+              <Tooltip title="Имя локального Excel-файла, который будет скачан при экспорте товаров. Расширение .xlsx добавляется автоматически.">
+                Имя Excel файла
+              </Tooltip>
+            }
+            name="excelFileName"
+            rules={[{ required: true, message: requiredFieldMessage }]}
+          >
+            <Input />
+          </Form.Item>
+
+          <Form.Item<UserConfig>
+            label={
+              <Tooltip title="Название листа Excel-файла, в который записываются товары при формировании выгрузки.">
+                Имя страницы товаров Excel файла
+              </Tooltip>
+            }
+            name="excelSheetName"
+            rules={[{ required: true, message: requiredFieldMessage }]}
+          >
+            <Input />
+          </Form.Item>
+        </div>
 
         <Form.Item<UserConfig>
           label={
@@ -253,18 +273,6 @@ export const ConfigFormModal: FC<Props> = ({
               </span>
             }
           />
-        </Form.Item>
-
-        <Form.Item<UserConfig>
-          label={
-            <Tooltip title="Название листа Excel-файла, в который записываются товары при формировании выгрузки.">
-              Имя страницы товаров Excel файла
-            </Tooltip>
-          }
-          name="excelSheetName"
-          rules={[{ required: true, message: requiredFieldMessage }]}
-        >
-          <Input />
         </Form.Item>
 
         <Flex justify="flex-end">

@@ -33,6 +33,7 @@ test('displays the number and percentage of committed products while saving', as
         failedCategoriesExecuted: 0,
         productDetailsCount: 0,
         productDetailsCountEx: 0,
+        productDetailsFailedCount: 0,
         duplicateProductsCount: 12,
         failedRequestsCount: 0,
         failedRequestsExecuted: 0,
@@ -69,6 +70,7 @@ test('shows a cancel action only for cancellable loading', async () => {
         failedCategoriesExecuted: 0,
         productDetailsCount: 0,
         productDetailsCountEx: 0,
+        productDetailsFailedCount: 0,
         duplicateProductsCount: 0,
         failedRequestsCount: 0,
         failedRequestsExecuted: 0,
@@ -88,6 +90,38 @@ test('shows a cancel action only for cancellable loading', async () => {
   await act(async () => cancelButton.click())
   expect(onCancel).toHaveBeenCalledTimes(1)
 
+  await act(async () => root.unmount())
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
+
+test('shows completed product requests and their first-attempt failures', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement('div')
+  const root = createRoot(container)
+
+  await act(async () => {
+    root.render(
+      React.createElement(ParseProductsProgressModal, {
+        show: true,
+        categoriesCount: 0,
+        categoriesCountEx: 0,
+        failedCategoriesCount: 0,
+        failedCategoriesExecuted: 0,
+        productDetailsCount: 10,
+        productDetailsCountEx: 5,
+        productDetailsFailedCount: 2,
+        duplicateProductsCount: 0,
+        failedRequestsCount: 0,
+        failedRequestsExecuted: 0,
+        isSaveDbLoading: false,
+        saveCount: 0,
+        saveCountExecuted: 0,
+      }),
+    )
+  })
+
+  expect(container.textContent).toContain('5 из 10')
+  expect(container.textContent).toContain('Ошибок при первой загрузке: 2')
   await act(async () => root.unmount())
   delete globalThis.IS_REACT_ACT_ENVIRONMENT
 })

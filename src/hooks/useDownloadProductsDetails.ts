@@ -15,6 +15,7 @@ export const useDownloadProductsDetails = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [count, setCount] = useState(0)
   const [countExecuted, setCountExecuted] = useState(0)
+  const [initialFailedCount, setInitialFailedCount] = useState(0)
   const [failedRequestsCount, setFailedRequestsCount] = useState(0)
   const [failedRequestsExecuted, setFailedRequestsExecuted] = useState(0)
   const [duplicateCount, setDuplicateCount] = useState(0)
@@ -36,6 +37,7 @@ export const useDownloadProductsDetails = () => {
     setIsLoading(true)
     setCount(uniqueProducts.length)
     setCountExecuted(0)
+    setInitialFailedCount(0)
     setFailedRequestsCount(0)
     setFailedRequestsExecuted(0)
     setDuplicateCount(duplicates)
@@ -53,10 +55,11 @@ export const useDownloadProductsDetails = () => {
               ...product,
               ...productDetails,
             })
+            setCountExecuted((prev) => prev + 1)
             if (productDetails) {
-              setCountExecuted((prev) => prev + 1)
               return null
             }
+            setInitialFailedCount((prev) => prev + 1)
             return product
           }),
         ),
@@ -79,12 +82,12 @@ export const useDownloadProductsDetails = () => {
               ? await getProductDetailsFromPage(product.id, signal)
               : await getProductDetailsFromPage(product.id)
             throwIfAborted(signal)
+            setFailedRequestsExecuted((prev) => prev + 1)
             if (productDetails) {
               productsWithDetails.set(product.id, {
                 ...product,
                 ...productDetails,
               })
-              setFailedRequestsExecuted((prev) => prev + 1)
               return null
             }
             return product.id
@@ -108,6 +111,7 @@ export const useDownloadProductsDetails = () => {
   const resetData = () => {
     setCount(0)
     setCountExecuted(0)
+    setInitialFailedCount(0)
     setFailedRequestsCount(0)
     setFailedRequestsExecuted(0)
     setDuplicateCount(0)
@@ -118,6 +122,7 @@ export const useDownloadProductsDetails = () => {
     isLoading,
     count,
     countExecuted,
+    initialFailedCount,
     failedRequestsCount,
     failedRequestsExecuted,
     duplicateCount,

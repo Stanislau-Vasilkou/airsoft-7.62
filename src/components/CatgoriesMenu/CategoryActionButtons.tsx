@@ -51,6 +51,7 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
     isLoading: isProductDetailsLoading,
     count: productDetailsCount,
     countExecuted: productDetailsCountEx,
+    initialFailedCount: productDetailsFailedCount,
     failedRequestsCount,
     failedRequestsExecuted,
     duplicateCount,
@@ -216,6 +217,7 @@ const CategoryActionButtons: FC<Props> = ({ category, onChangeDbData }) => {
         failedCategoriesExecuted={failedCategoriesExecuted}
         productDetailsCount={productDetailsCount}
         productDetailsCountEx={productDetailsCountEx}
+        productDetailsFailedCount={productDetailsFailedCount}
         duplicateProductsCount={duplicateCount}
         failedRequestsCount={failedRequestsCount}
         failedRequestsExecuted={failedRequestsExecuted}
