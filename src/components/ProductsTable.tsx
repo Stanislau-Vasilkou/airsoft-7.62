@@ -5,6 +5,7 @@ import {
   message,
   Modal,
   Table,
+  TableColumnsType,
   TableProps,
   Tabs,
   TabsProps,
@@ -25,7 +26,9 @@ import { useProductDBStore } from '../hooks/db/useProductDBStore'
 import { useProductTableColumns } from '../hooks/useProductTableColumns'
 import { Product, QueryParams } from '../models/types'
 import { IndexedDbContext } from '../providers/IndexedDbProvider'
+import { formatProductDate } from '../utils/product-lifecycle'
 import { BreadcrumbsWrapper } from './Breadcrumbs/BreadcrumbsWrapper'
+import { PriceHistoryModal } from './PriceHistoryModal'
 import { ProductCard, ProductCardRef } from './ProductCard'
 
 export const ProductsTable: FC = () => {
@@ -34,6 +37,8 @@ export const ProductsTable: FC = () => {
   const db = useContext(IndexedDbContext)
   const [products, setProducts] = useState<Product[]>([])
   const [editedProduct, setEditedProduct] = useState<Product>({} as Product)
+  const [historyProduct, setHistoryProduct] = useState<Product | null>(null)
+  const [missingProductFields, setMissingProductFields] = useState<string[]>([])
   const productCardRef = useRef<ProductCardRef>(null)
   const [searchParams] = useSearchParams()
   const searchTerm = searchParams.get(QueryParams.SEARCH)?.trim() || ''
@@ -146,14 +151,34 @@ export const ProductsTable: FC = () => {
 
   const columns = useProductTableColumns({
     onView: handleViewProductClick,
+    onHistory: setHistoryProduct,
     onDelete: handleDeleteProductClick,
     onRepair: handleRepairProductClick,
     searchTerm,
   })
+  const deletedColumns = useMemo<TableColumnsType<Product>>(
+    () => [
+      columns[0],
+      {
+        title: 'Дата удаления',
+        dataIndex: 'deletedAt',
+        render: formatProductDate,
+        width: 120,
+      },
+      ...columns.slice(1),
+    ],
+    [columns],
+  )
 
   const handleCloseProductModal = () => {
-    if (!productCardRef.current?.validateArticle()) {
-      messageApi.warning('Заполните артикул перед закрытием')
+    if (!productCardRef.current) {
+      messageApi.error('Не удалось проверить обязательные поля товара')
+      return
+    }
+
+    const missingFields = productCardRef.current.validateRequiredFields()
+    if (missingFields.length) {
+      setMissingProductFields(missingFields)
       return
     }
 
@@ -167,28 +192,31 @@ export const ProductsTable: FC = () => {
     }
   }, [products])
 
-  const getTableCommonProps: (products: Product[]) => TableProps<Product> =
-    useCallback(
-      (products) => ({
-        columns: columns,
-        dataSource: products,
-        loading,
-        scroll: {
-          y: pathname === ROUTES.invalidProducts ? 335 : 'calc(100vh - 400px)',
-        },
-        style: { width: '100%', height: '100%' },
-        pagination:
-          products.length > 10
-            ? {
-                pageSize: 10,
-                total: products?.length,
-                placement: ['bottomEnd'],
-                showTotal: (total) => `Всего ${total} ед.`,
-              }
-            : false,
-      }),
-      [columns, loading, pathname],
-    )
+  const getTableCommonProps: (
+    products: Product[],
+    deleted?: boolean,
+  ) => TableProps<Product> = useCallback(
+    (products, deleted = false) => ({
+      columns: deleted ? deletedColumns : columns,
+      dataSource: products,
+      loading,
+      scroll: {
+        x: deleted ? 1250 : 1130,
+        y: pathname === ROUTES.invalidProducts ? 335 : 'calc(100vh - 400px)',
+      },
+      style: { width: '100%', height: '100%' },
+      pagination:
+        products.length > 10
+          ? {
+              pageSize: 10,
+              total: products?.length,
+              placement: ['bottomEnd'],
+              showTotal: (total) => `Всего ${total} ед.`,
+            }
+          : false,
+    }),
+    [columns, deletedColumns, loading, pathname],
+  )
 
   const items: TabsProps['items'] = [
     {
@@ -210,7 +238,7 @@ export const ProductsTable: FC = () => {
           <Button onClick={handleRestoreDeletedProducts}>
             Восстановить все записи
           </Button>
-          <Table<Product> {...getTableCommonProps(deletedProducts)} />
+          <Table<Product> {...getTableCommonProps(deletedProducts, true)} />
         </Flex>
       ),
     },
@@ -241,10 +269,30 @@ export const ProductsTable: FC = () => {
         key={pathname}
         style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
       />
+      {historyProduct && (
+        <PriceHistoryModal
+          product={historyProduct}
+          onClose={() => setHistoryProduct(null)}
+        />
+      )}
       <Modal
         title={editedProduct?.title}
-        height="100vh"
-        width={1200}
+        height="calc(100vh - 48px)"
+        width="80vw"
+        centered
+        styles={{
+          container: {
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+          },
+          body: {
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+          },
+        }}
         open={Boolean(editedProduct.id)}
         closable
         onCancel={handleCloseProductModal}
@@ -256,6 +304,26 @@ export const ProductsTable: FC = () => {
           product={editedProduct}
           onSubmit={handleSaveEditedProduct}
         />
+      </Modal>
+      <Modal
+        title="Не заполнены обязательные поля"
+        open={missingProductFields.length > 0}
+        onCancel={() => setMissingProductFields([])}
+        onOk={() => {
+          setMissingProductFields([])
+          setEditedProduct({} as Product)
+        }}
+        okText="Всё равно закрыть"
+        cancelText="Исправить"
+        okButtonProps={{ danger: true }}
+      >
+        <p>Заполните следующие поля:</p>
+        <ul>
+          {missingProductFields.map((field) => (
+            <li key={field}>{field}</li>
+          ))}
+        </ul>
+        <p>При закрытии изменения не будут сохранены.</p>
       </Modal>
     </Flex>
   )

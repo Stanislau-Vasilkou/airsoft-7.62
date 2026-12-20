@@ -1,7 +1,10 @@
 export type Product = {
   article?: string
   category: string
+  createdAt?: string
   deleted?: boolean
+  deletedAt?: string
+  deletionHistory?: string[]
   details?: { value: string; name: string }[]
   id: string
   image: string
@@ -9,6 +12,7 @@ export type Product = {
   path: string
   price: string
   title: string
+  updatedAt?: string
 }
 
 export type ProductDetailsAndArticle = Pick<Product, 'article' | 'details'>
@@ -88,6 +92,8 @@ export type BackupFile = {
   categories: Category[]
   excel?: ExcelConfig[]
   parserConfig?: ParserConfig
+  exchangeRate?: number
+  userConfig?: UserConfig
 }
 
 export enum QueryParams {

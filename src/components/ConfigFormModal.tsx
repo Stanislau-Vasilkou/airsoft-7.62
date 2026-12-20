@@ -9,7 +9,7 @@ import {
   Tooltip,
   Typography,
 } from 'antd'
-import React, { FC, useState } from 'react'
+import React, { FC, useEffect, useState } from 'react'
 import { initialConfigState, requiredFieldMessage } from '../constansts'
 import { UserConfig } from '../models/types'
 import { ExcelConfigModal } from './ExcelConfigModal'
@@ -18,6 +18,7 @@ type Props = {
   closable?: boolean
   onCancel?: () => void
   onSubmit: (data: UserConfig) => void
+  onExcelSaved?: () => void
   open: boolean
   initialState?: UserConfig
 }
@@ -26,6 +27,7 @@ const { Link } = Typography
 
 export const ConfigFormModal: FC<Props> = ({
   onSubmit,
+  onExcelSaved,
   initialState,
   open,
   closable = false,
@@ -37,6 +39,12 @@ export const ConfigFormModal: FC<Props> = ({
   const excelFileId = Form.useWatch('excelFileId', form)
   const googleBackupFolderId = Form.useWatch('googleBackupFolderId', form)
   const googleFolderId = Form.useWatch('googleFolderId', form)
+
+  useEffect(() => {
+    if (open) {
+      form.setFieldsValue(initialState || initialConfigState)
+    }
+  }, [form, initialState, open])
 
   return (
     <Modal
@@ -161,14 +169,16 @@ export const ConfigFormModal: FC<Props> = ({
         >
           <Input
             suffix={
-              googleFolderId && (
-                <Link
-                  href={`https://drive.google.com/drive/folders/${googleFolderId}`}
-                  target="_blank"
-                >
-                  Проверить
-                </Link>
-              )
+              <span>
+                {googleFolderId && (
+                  <Link
+                    href={`https://drive.google.com/drive/folders/${googleFolderId}`}
+                    target="_blank"
+                  >
+                    Проверить
+                  </Link>
+                )}
+              </span>
             }
           />
         </Form.Item>
@@ -194,14 +204,16 @@ export const ConfigFormModal: FC<Props> = ({
         >
           <Input
             suffix={
-              excelFileId && (
-                <Link
-                  href={`https://drive.google.com/open?id=${excelFileId}`}
-                  target="_blank"
-                >
-                  Проверить
-                </Link>
-              )
+              <span>
+                {excelFileId && (
+                  <Link
+                    href={`https://drive.google.com/open?id=${excelFileId}`}
+                    target="_blank"
+                  >
+                    Проверить
+                  </Link>
+                )}
+              </span>
             }
           />
         </Form.Item>
@@ -229,14 +241,16 @@ export const ConfigFormModal: FC<Props> = ({
         >
           <Input
             suffix={
-              googleBackupFolderId && (
-                <Link
-                  href={`https://drive.google.com/drive/folders/${googleBackupFolderId}`}
-                  target="_blank"
-                >
-                  Проверить
-                </Link>
-              )
+              <span>
+                {googleBackupFolderId && (
+                  <Link
+                    href={`https://drive.google.com/drive/folders/${googleBackupFolderId}`}
+                    target="_blank"
+                  >
+                    Проверить
+                  </Link>
+                )}
+              </span>
             }
           />
         </Form.Item>
@@ -266,7 +280,11 @@ export const ConfigFormModal: FC<Props> = ({
           onCancel={() => setShowExcelConfig(false)}
           onSaved={() => {
             setShowExcelConfig(false)
-            messageApi.success('Настройки Excel сохранены')
+            if (onExcelSaved) {
+              onExcelSaved()
+            } else {
+              messageApi.success('Настройки Excel сохранены')
+            }
           }}
         />
       )}

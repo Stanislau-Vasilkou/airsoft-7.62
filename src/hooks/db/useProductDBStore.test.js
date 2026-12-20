@@ -18,7 +18,9 @@ const deferred = () => {
 
 const makeTransaction = (done, put = jest.fn().mockResolvedValue('id')) => ({
   done,
-  objectStore: jest.fn().mockReturnValue({ put }),
+  objectStore: jest
+    .fn()
+    .mockReturnValue({ put, get: jest.fn().mockResolvedValue(undefined) }),
   abort: jest.fn(),
 })
 
@@ -42,6 +44,7 @@ test('saves in batches, reporting progress only after each transaction commits',
 
   const saving = useProductDBStore(db).addProducts(products, onProgress)
   expect(db.transaction).toHaveBeenCalledTimes(1)
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(first.objectStore().put).toHaveBeenCalledTimes(200)
   expect(onProgress).not.toHaveBeenCalled()
 

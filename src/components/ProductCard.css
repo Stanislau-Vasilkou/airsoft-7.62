@@ -1,0 +1,30 @@
+.product-card-layout {
+  height: 100%;
+}
+
+.product-card-details {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.product-card-preview {
+  height: 100%;
+}
+
+@media (max-width: 991.98px) {
+  .product-card-layout {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .product-card-details {
+    height: auto;
+    overflow-y: visible;
+  }
+
+  .product-card-preview {
+    height: 60vh;
+    min-height: 300px;
+    margin-top: 16px;
+  }
+}

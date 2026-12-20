@@ -105,8 +105,7 @@ module.exports = function (proxy, allowedHost) {
       proxy.map(entry => ({
         ...entry,
         context: (pathname, req) =>
-          (pathname === '/site-proxy' || pathname.startsWith('/site-proxy/')) &&
-          entry.context(pathname, req),
+          pathname === '/site-proxy' || pathname.startsWith('/site-proxy/'),
         pathRewrite: { '^/site-proxy': '' },
         secure: true,
       })),

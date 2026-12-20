@@ -1,4 +1,4 @@
-import axios, { AxiosRequestConfig } from 'axios'
+import axios, { AxiosRequestConfig, isCancel } from 'axios'
 import qs from 'qs'
 import { router } from '../../App'
 import { MIME_TYPES } from '../../constansts'
@@ -31,6 +31,9 @@ instance.interceptors.request.use((config) => {
 instance.interceptors.response.use(
   (response) => response.data,
   (err) => {
+    if (isCancel(err)) {
+      return Promise.reject(err)
+    }
     if ([401, 403].includes(err.response?.status)) {
       authStore.clear()
       router.navigate(
@@ -42,7 +45,7 @@ instance.interceptors.response.use(
       )
     }
     messageApi.error(err.message)
-    return Promise.reject(err.response)
+    return Promise.reject(err.response ?? err)
   },
 )
 
@@ -105,13 +108,73 @@ export const createDriveFolder = async (
   }
 }
 
-export const getDriveFileById = async (fileId: string): Promise<unknown> => {
+export const getDriveFileById = async (
+  fileId: string,
+  signal?: AbortSignal,
+): Promise<unknown> => {
   const res = await instance.get(`${GOOGLE_DRIVE_FILES_URL}/${fileId}`, {
     params: {
       alt: 'media',
     },
+    signal,
   })
   return res
+}
+
+export type DriveBackupFile = {
+  id: string
+  name: string
+  createdTime: string
+}
+
+export const listBackupFilesInFolder = async (
+  folderId: string,
+  signal?: AbortSignal,
+): Promise<DriveBackupFile[]> => {
+  const escapedFolderId = folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+  const files: DriveBackupFile[] = []
+  const seenTokens = new Set<string>()
+  let pageToken: string | undefined
+
+  do {
+    const response: { files: DriveBackupFile[]; nextPageToken?: string } =
+      await instance.get(GOOGLE_DRIVE_FILES_URL, {
+        params: {
+          q: `'${escapedFolderId}' in parents and mimeType = 'application/json' and trashed = false`,
+          orderBy: 'createdTime asc',
+          pageSize: 1000,
+          pageToken,
+          fields: 'nextPageToken,files(id,name,createdTime)',
+        },
+        signal,
+      })
+    if (
+      !Array.isArray(response?.files) ||
+      (response.nextPageToken !== undefined &&
+        typeof response.nextPageToken !== 'string') ||
+      response.files.some(
+        (file) =>
+          !file ||
+          typeof file.id !== 'string' ||
+          !file.id ||
+          typeof file.name !== 'string' ||
+          typeof file.createdTime !== 'string' ||
+          Number.isNaN(Date.parse(file.createdTime)),
+      )
+    ) {
+      throw new Error('Некорректный список резервных файлов Google Drive')
+    }
+    files.push(...response.files)
+    pageToken = response.nextPageToken
+    if (pageToken && seenTokens.has(pageToken)) {
+      throw new Error('Повторяющийся токен страницы Google Drive')
+    }
+    if (pageToken) {
+      seenTokens.add(pageToken)
+    }
+  } while (pageToken)
+
+  return files
 }
 
 export const updateFileInDrive = async (

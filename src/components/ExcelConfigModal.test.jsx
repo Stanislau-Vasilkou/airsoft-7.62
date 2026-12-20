@@ -5,6 +5,7 @@ import { deleteDB, openDB } from 'idb'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as XLSX from 'xlsx'
+import { initialConfigState } from '../constansts'
 import { IndexedDbContext } from '../providers/IndexedDbProvider'
 import { createProductsExcelFile } from '../utils'
 import { ConfigFormModal } from './ConfigFormModal'
@@ -103,15 +104,39 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
+  const onExcelSaved = jest.fn()
   try {
+    const renderConfig = (open, backupFolderId) => (
+      <IndexedDbContext.Provider value={contextDb}>
+        <ConfigFormModal
+          open={open}
+          initialState={{
+            ...initialConfigState,
+            googleBackupFolderId: backupFolderId,
+          }}
+          onSubmit={jest.fn()}
+          onExcelSaved={onExcelSaved}
+        />
+      </IndexedDbContext.Provider>
+    )
     await act(async () => {
-      root.render(
-        <IndexedDbContext.Provider value={contextDb}>
-          <ConfigFormModal open onSubmit={jest.fn()} />
-        </IndexedDbContext.Provider>,
-      )
+      root.render(renderConfig(true, 'old-folder'))
       await wait()
     })
+    expect(document.querySelector('#basic_googleBackupFolderId').value).toBe(
+      'old-folder',
+    )
+    await act(async () => {
+      root.render(renderConfig(false, 'old-folder'))
+      await wait()
+    })
+    await act(async () => {
+      root.render(renderConfig(true, 'current-folder'))
+      await wait()
+    })
+    expect(document.querySelector('#basic_googleBackupFolderId').value).toBe(
+      'current-folder',
+    )
     const openButton = Array.from(document.querySelectorAll('button')).find(
       (button) => button.textContent.includes('Конфигурация Excel файла'),
     )
@@ -312,6 +337,7 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
       await savedPromise
       await wait()
     })
+    expect(onExcelSaved).toHaveBeenCalledTimes(1)
     expect(await db.get('excel', 'config')).toEqual({
       id: 'config',
       columns: [

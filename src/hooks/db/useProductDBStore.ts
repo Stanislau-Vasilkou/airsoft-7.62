@@ -6,14 +6,114 @@ import {
   PRODUCTS_STORE_NAME,
 } from '../../services/indexedDb-service'
 import { notifyProductDbChanged } from '../../services/product-db-events'
+import { readDeletionDates } from '../../utils/product-lifecycle'
 
 const PRODUCTS_BATCH_SIZE = 200
+
+const equalProductData = (left: unknown, right: unknown): boolean => {
+  if (left === right) {
+    return true
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => equalProductData(value, right[index]))
+    )
+  }
+  if (
+    !left ||
+    !right ||
+    typeof left !== 'object' ||
+    typeof right !== 'object'
+  ) {
+    return false
+  }
+  const leftRecord = left as Record<string, unknown>
+  const rightRecord = right as Record<string, unknown>
+  const keys = new Set([
+    ...Object.keys(leftRecord),
+    ...Object.keys(rightRecord),
+  ])
+  return Array.from(keys).every((key) =>
+    equalProductData(leftRecord[key], rightRecord[key]),
+  )
+}
+
+const withoutLifecycleFields = (product: Product) => {
+  const data = { ...product }
+  delete data.createdAt
+  delete data.updatedAt
+  delete data.deletedAt
+  delete data.deleted
+  delete data.deletionHistory
+  return data
+}
+
+const prepareProductForStorage = (
+  product: Product,
+  stored: Product | undefined,
+  now: string,
+): Product => {
+  const result = { ...product }
+  delete result.createdAt
+  delete result.updatedAt
+  delete result.deletedAt
+  delete result.deletionHistory
+
+  const deletionHistory = stored
+    ? readDeletionDates(stored)
+    : { dates: [], errors: [] }
+  if (deletionHistory.errors.length) {
+    throw new Error(deletionHistory.errors.join('; '))
+  }
+
+  if (!stored) {
+    result.createdAt = now
+  } else {
+    if (stored.createdAt !== undefined) {
+      result.createdAt = stored.createdAt
+    }
+    const updatedAt = equalProductData(
+      withoutLifecycleFields(stored),
+      withoutLifecycleFields(product),
+    )
+      ? stored.updatedAt
+      : now
+    if (updatedAt !== undefined) {
+      result.updatedAt = updatedAt
+    }
+  }
+
+  if (product.deleted) {
+    const deletedAt = stored?.deleted ? stored.deletedAt : now
+    if (deletedAt !== undefined) {
+      result.deletedAt = deletedAt
+      if (
+        !stored?.deleted &&
+        !deletionHistory.dates.some(
+          (date) => Date.parse(date) === Date.parse(deletedAt),
+        )
+      ) {
+        deletionHistory.dates.push(deletedAt)
+      }
+    }
+  }
+  if (deletionHistory.dates.length) {
+    result.deletionHistory = deletionHistory.dates
+  }
+  return result
+}
 
 export function useProductDBStore(db: IDBPDatabase<AppDatabase>) {
   const addProduct = async (product: Product) => {
     const tx = db.transaction(PRODUCTS_STORE_NAME, 'readwrite')
     const store = tx.objectStore(PRODUCTS_STORE_NAME)
-    const result = await store.put(product)
+    const stored = await store.get(product.id)
+    const result = await store.put(
+      prepareProductForStorage(product, stored, new Date().toISOString()),
+    )
     await tx.done
     notifyProductDbChanged()
     return result
@@ -35,11 +135,37 @@ export function useProductDBStore(db: IDBPDatabase<AppDatabase>) {
         const tx = db.transaction(PRODUCTS_STORE_NAME, 'readwrite')
         const store = tx.objectStore(PRODUCTS_STORE_NAME)
         const requests: Promise<unknown>[] = [tx.done]
+        const reads: Promise<Product | undefined>[] = []
 
         try {
           for (const product of batch) {
-            requests.push(store.put(product))
+            reads.push(store.get(product.id))
           }
+        } catch (error) {
+          tx.abort()
+          await Promise.allSettled([...requests, ...reads])
+          throw error
+        }
+
+        let storedProducts: (Product | undefined)[]
+        try {
+          storedProducts = await Promise.all(reads)
+        } catch (error) {
+          await Promise.allSettled(requests)
+          throw error
+        }
+
+        try {
+          const currentProducts = new Map<string, Product | undefined>()
+          const now = new Date().toISOString()
+          batch.forEach((product, index) => {
+            const stored = currentProducts.has(product.id)
+              ? currentProducts.get(product.id)
+              : storedProducts[index]
+            const next = prepareProductForStorage(product, stored, now)
+            currentProducts.set(product.id, next)
+            requests.push(store.put(next))
+          })
         } catch (error) {
           tx.abort()
           await Promise.allSettled(requests)

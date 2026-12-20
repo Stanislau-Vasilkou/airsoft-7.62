@@ -29,6 +29,7 @@ import {
   uploadFileToDrive,
 } from '../../services/api/google-drive-service'
 import { getCategoriesFromPage } from '../../services/api/page-loaders-service'
+import { queueBackupOperation } from '../../services/backup-settings-service'
 import { userConfigService } from '../../services/localStorage-service'
 import { createProductsExcelFile } from '../../utils'
 import { getExcelColumns } from '../../utils/excel-config'
@@ -147,17 +148,19 @@ export const ActionButtonsGroup: FC<Props> = ({
       content: 'Сохраняем файл в Google Drive...',
     })
     try {
-      const backupFolderId = await createBackupFolderInGoogleDrive()
-      const backup = await createBackupFile()
+      await queueBackupOperation(async () => {
+        const backupFolderId = await createBackupFolderInGoogleDrive()
+        const backup = await createBackupFile()
 
-      const blob = new Blob([backup], {
-        type: MIME_TYPES.json,
+        const blob = new Blob([backup], {
+          type: MIME_TYPES.json,
+        })
+        await uploadFileToDrive(
+          blob,
+          backupFolderId,
+          `${dayjs().format('DD-MM-YYYY-HH-mm')}.json`,
+        )
       })
-      await uploadFileToDrive(
-        blob,
-        backupFolderId,
-        `${dayjs().format('DD-MM-YYYY-HH-mm')}.json`,
-      )
       messageApi.open({
         key,
         type: 'success',
@@ -511,7 +514,7 @@ export const ActionButtonsGroup: FC<Props> = ({
       >
         <Flex align="center" justify="space-between" gap={8}>
           Восстановить из backup (Google Drive)
-          <Tooltip title="Находит последний резервный файл в Google Drive, восстанавливает из него товары и категории, а затем перезагружает приложение для отображения восстановленных данных.">
+          <Tooltip title="Находит последний резервный файл в Google Drive, восстанавливает из него товары, категории и сохранённые настройки, а затем перезагружает приложение.">
             <InfoCircleOutlined />
           </Tooltip>
         </Flex>
@@ -565,7 +568,7 @@ export const ActionButtonsGroup: FC<Props> = ({
             Исправить
           </Button>,
           <Button key="continue" onClick={handleContinueInvalidExport}>
-            Все равно импортировать
+            Все равно экспортировать
           </Button>,
         ]}
       >

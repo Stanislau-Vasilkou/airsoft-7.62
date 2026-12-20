@@ -53,21 +53,55 @@ const seed = async (data) => {
   await tx.done
 }
 
+test('rejects invalid product lifecycle dates without changing the database', async () => {
+  await seed(initialData)
+  await expect(
+    useDbBackup(db).restoreFromBackup({
+      categories: [],
+      products: [{ id: 'product', deletionHistory: ['invalid'] }],
+    }),
+  ).rejects.toThrow('Некорректный резервный файл')
+  expect(await readAll()).toEqual(initialData)
+})
+
 test('backs up and restores all records and fields, including deleted products', async () => {
   const parserConfig = {
     parserConcurrency: 3,
     requestIntervalMin: 1,
     requestIntervalMax: 4,
   }
-  userConfigService.store({ ...initialConfigState, ...parserConfig })
+  const savedConfig = {
+    ...initialConfigState,
+    ...parserConfig,
+    exchangeRate: 7.5,
+    deliveryRate: 8,
+    excelFileId: 'excel-id',
+    googleFolderId: 'parent-id',
+    googleBackupFolderId: 'backup-id',
+  }
+  userConfigService.store(savedConfig)
   const data = {
     categories: [
       { id: 'category-1', subCategories: [{ id: 'child' }], selected: true },
       { id: 'category-2', title: 'Другая категория' },
     ],
     products: [
-      { id: 'product-1', title: 'Товар', details: [{ value: 'значение' }] },
-      { id: 'product-2', title: 'Удалённый товар', deleted: true },
+      {
+        id: 'product-1',
+        title: 'Товар',
+        details: [{ value: 'значение' }],
+        createdAt: '2025-01-01T10:00:00.000Z',
+        updatedAt: '2025-01-02T10:00:00.000Z',
+        deletionHistory: ['2024-12-01T10:00:00.000Z'],
+      },
+      {
+        id: 'product-2',
+        title: 'Удалённый товар',
+        deleted: true,
+        createdAt: '2025-01-01T10:00:00.000Z',
+        deletedAt: '2025-01-03T10:00:00.000Z',
+        deletionHistory: ['2025-01-03T10:00:00.000Z'],
+      },
     ],
     excel: [
       {
@@ -82,7 +116,12 @@ test('backs up and restores all records and fields, including deleted products',
   await seed(data)
   const backup = useDbBackup(db)
   const file = await backup.createBackupFile()
-  expect(JSON.parse(file)).toEqual({ ...data, parserConfig })
+  expect(JSON.parse(file)).toEqual({
+    ...data,
+    parserConfig,
+    exchangeRate: 7.5,
+    userConfig: savedConfig,
+  })
 
   userConfigService.store({
     ...initialConfigState,
@@ -97,7 +136,7 @@ test('backs up and restores all records and fields, including deleted products',
   await backup.restoreFromBackup(file)
 
   expect(await readAll()).toEqual(data)
-  expect(userConfigService.obtain()).toMatchObject(parserConfig)
+  expect(userConfigService.obtain()).toEqual(savedConfig)
   expect(notifyProductDbChanged).toHaveBeenCalledTimes(1)
 })
 
@@ -120,6 +159,8 @@ test('reads products and categories from the same database snapshot', async () =
       requestIntervalMin: 0,
       requestIntervalMax: 0,
     },
+    exchangeRate: initialConfigState.exchangeRate,
+    userConfig: initialConfigState,
   })
 })
 
@@ -147,6 +188,11 @@ test.each([
     },
   ],
   ['invalid Excel store', { categories: [], products: [], excel: null }],
+  ['invalid exchange rate', { categories: [], products: [], exchangeRate: -1 }],
+  [
+    'invalid user config',
+    { categories: [], products: [], userConfig: { exchangeRate: -1 } },
+  ],
   [
     'invalid parser config',
     {
@@ -234,6 +280,16 @@ test('preserves parser settings when restoring a legacy backup without them', as
   await useDbBackup(db).restoreFromBackup({ categories: [], products: [] })
 
   expect(userConfigService.obtain()).toMatchObject(parserConfig)
+})
+
+test('does not restore the historical exchange rate from a legacy backup', async () => {
+  userConfigService.store({ ...initialConfigState, exchangeRate: 9 })
+  await useDbBackup(db).restoreFromBackup({
+    categories: [],
+    products: [],
+    exchangeRate: 4,
+  })
+  expect(userConfigService.obtain().exchangeRate).toBe(9)
 })
 
 test('clears Excel settings when restoring a backup with an empty Excel store', async () => {

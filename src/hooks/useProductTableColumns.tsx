@@ -1,6 +1,7 @@
 import {
   DeleteOutlined,
   EyeOutlined,
+  LineChartOutlined,
   RollbackOutlined,
 } from '@ant-design/icons'
 import { Button, Flex, Image, TableColumnsType, Typography } from 'antd'
@@ -8,9 +9,11 @@ import React, { useContext, useMemo } from 'react'
 import { Product } from '../models/types'
 import { UserConfigContext } from '../providers/UserConfigProvider'
 import { getDeliveryPrice, getProductPrice, getProductWeight } from '../utils'
+import { formatProductDate } from '../utils/product-lifecycle'
 
 type Props = {
   onView: (record: Product) => () => void
+  onHistory: (record: Product) => void
   onDelete: (id: string) => () => void
   onRepair: (id: string) => () => void
   searchTerm?: string
@@ -54,6 +57,7 @@ const HighlightedText = ({
 
 export const useProductTableColumns = ({
   onView,
+  onHistory,
   onRepair,
   onDelete,
   searchTerm = '',
@@ -84,9 +88,21 @@ export const useProductTableColumns = ({
               icon={<EyeOutlined />}
               title="Просмотреть"
             ></Button>
+            <Button
+              onClick={() => onHistory(record)}
+              icon={<LineChartOutlined />}
+              title="История цен"
+              aria-label="История цен"
+            />
           </Flex>
         ),
-        width: 90,
+        width: 130,
+      },
+      {
+        title: 'Дата обновления',
+        dataIndex: 'updatedAt',
+        render: formatProductDate,
+        width: 120,
       },
       {
         title: 'Изображение',
@@ -131,7 +147,7 @@ export const useProductTableColumns = ({
         title: 'Вес',
         dataIndex: 'details',
         render: (_, record) => {
-          const weight = getProductWeight(record.details) || 'Не указан'
+          const weight = getProductWeight(record.details) ?? 'Не указан'
           return <HighlightedText value={weight} searchTerm={searchTerm} />
         },
         width: 120,
@@ -151,6 +167,14 @@ export const useProductTableColumns = ({
         width: 120,
       },
     ],
-    [deliveryRate, exchangeRate, onDelete, onView, onRepair, searchTerm],
+    [
+      deliveryRate,
+      exchangeRate,
+      onDelete,
+      onView,
+      onHistory,
+      onRepair,
+      searchTerm,
+    ],
   )
 }

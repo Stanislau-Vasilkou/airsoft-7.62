@@ -145,15 +145,21 @@ export const parseCategories = (page: Document): Category[] => {
   return categories
 }
 
+export const isWeightDetail = ({ name }: { name: string }): boolean =>
+  ['вес', 'масса'].includes(name?.toLowerCase())
+
 export const getProductWeight = (
   details: Product['details'],
 ): number | null => {
-  const weightDetail = details?.find(({ name }) =>
-    ['вес', 'масса'].includes(name?.toLowerCase()),
-  )
+  const weightDetail = details?.find(isWeightDetail)
 
   if (weightDetail?.value) {
-    const regex = /([\d,.]+)\s*(гр\.?|г|кг\.)/i
+    const rawValue = weightDetail.value.trim()
+    if (/^\d+(?:[,.]\d+)?$/.test(rawValue)) {
+      return parseFloat(rawValue.replace(',', '.'))
+    }
+
+    const regex = /([\d,.]+)\s*(гр\.?|г|кг\.?)/i
     const m = weightDetail?.value.match(regex)
     if (!m) {
       return null
@@ -304,12 +310,16 @@ export const createDbBackupFile = (
   categories: Category[],
   excel: BackupFile['excel'],
   parserConfig?: BackupFile['parserConfig'],
+  exchangeRate?: BackupFile['exchangeRate'],
+  userConfig?: BackupFile['userConfig'],
 ): string => {
   const dbObject = {
     categories,
     products,
     excel,
     parserConfig,
+    exchangeRate,
+    userConfig,
   }
   return JSON.stringify(dbObject)
 }

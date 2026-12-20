@@ -3,7 +3,11 @@
   "version": "0.1.0",
   "proxy": "https://7-62.ru",
   "private": true,
+  "overrides": {
+    "@types/d3-dispatch": "3.0.6"
+  },
   "dependencies": {
+    "@ant-design/plots": "^2.6.8",
     "@babel/core": "^7.16.0",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.3",
     "@react-oauth/google": "^0.13.4",

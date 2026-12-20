@@ -317,7 +317,7 @@ test('uses the saved backup folder and reports a restore failure', async () => {
     )
   })
   const button = Array.from(container.querySelectorAll('button')).find((item) =>
-    item.textContent.includes('Синхронизация состояния с Google Drive'),
+    item.textContent.includes('Восстановить из backup'),
   )
   await act(async () => button.click())
 
