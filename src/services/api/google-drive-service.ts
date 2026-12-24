@@ -9,7 +9,7 @@ import { authStore } from '../localStorage-service'
 export const GOOGLE_API_HOST = 'https://www.googleapis.com'
 const GOOGLE_DRIVE_UPLOAD_FILES_URL = '/upload/drive/v3/files'
 const GOOGLE_DRIVE_FILES_URL = '/drive/v3/files'
-export const GOOGLE_DRIVE_FILES_AUTHORIZE_URL = '/auth/drive.file'
+export const GOOGLE_DRIVE_FILES_AUTHORIZE_URL = '/auth/drive'
 
 const axiosConfig: AxiosRequestConfig = {
   baseURL: GOOGLE_API_HOST,
