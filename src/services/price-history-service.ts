@@ -4,6 +4,7 @@ import {
   getDriveFileById,
   listBackupFilesInFolder,
 } from './api/google-drive-service'
+import { openPriceHistoryCache } from './price-history-cache'
 
 export type PriceHistoryPoint = {
   fileId: string
@@ -32,6 +33,17 @@ export type PriceHistoryPeriod = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
+const parseBackup = (
+  content: unknown,
+): Record<string, unknown> & { products: unknown[] } => {
+  const backup: unknown =
+    typeof content === 'string' ? JSON.parse(content) : content
+  if (!isRecord(backup) || !Array.isArray(backup.products)) {
+    throw new Error('Некорректный формат резервной копии')
+  }
+  return { ...backup, products: backup.products }
+}
+
 const getPoint = (
   file: DriveBackupFile,
   content: unknown,
@@ -41,11 +53,7 @@ const getPoint = (
   deletionPoints: PriceHistoryPoint[]
   issues: string[]
 } | null => {
-  const backup: unknown =
-    typeof content === 'string' ? JSON.parse(content) : content
-  if (!isRecord(backup) || !Array.isArray(backup.products)) {
-    throw new Error('Некорректный формат резервной копии')
-  }
+  const backup = parseBackup(content)
   const product = backup.products.find(
     (item: unknown) => isRecord(item) && item.id === productId,
   )
@@ -103,7 +111,10 @@ export const loadPriceHistory = async (
   onProgress?: (completed: number, total: number) => void,
   period?: PriceHistoryPeriod,
 ): Promise<PriceHistory> => {
-  const files = await listBackupFilesInFolder(folderId, signal)
+  const cache = await openPriceHistoryCache(folderId, signal)
+  const files = await cache.list((querySignal) =>
+    listBackupFilesInFolder(folderId, querySignal),
+  )
   const points: PriceHistoryPoint[] = []
   const issues: PriceHistoryIssue[] = []
   let nextIndex = 0
@@ -116,7 +127,9 @@ export const loadPriceHistory = async (
     while (!signal.aborted && nextIndex < files.length) {
       const file = files[nextIndex++]
       try {
-        const content = await getDriveFileById(file.id, signal)
+        const content = await cache.file(file.id, async (querySignal) =>
+          parseBackup(await getDriveFileById(file.id, querySignal)),
+        )
         if (signal.aborted) {
           return
         }
@@ -152,6 +165,9 @@ export const loadPriceHistory = async (
   await Promise.all(
     Array.from({ length: Math.min(files.length, 4) }, () => worker()),
   )
+  if (!signal.aborted) {
+    await cache.save()
+  }
   points.sort(
     (a, b) =>
       Date.parse(a.date) - Date.parse(b.date) ||

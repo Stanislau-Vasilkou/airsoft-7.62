@@ -10,6 +10,7 @@ import {
   syncBackupSettings,
 } from './backup-settings-service'
 import { authStore } from './localStorage-service'
+import { invalidateBackupFile } from './price-history-cache'
 
 jest.mock('./api/google-drive-service', () => ({
   getDriveFileById: jest.fn(),
@@ -18,6 +19,9 @@ jest.mock('./api/google-drive-service', () => ({
 }))
 jest.mock('./localStorage-service', () => ({
   authStore: { obtain: jest.fn() },
+}))
+jest.mock('./price-history-cache', () => ({
+  invalidateBackupFile: jest.fn().mockResolvedValue(undefined),
 }))
 
 const config = {
@@ -63,6 +67,7 @@ test('updates only settings while preserving products, categories and historical
   await expect(syncBackupSettings(db, config)).resolves.toBe('saved')
   expect(getLastModifiedFileInFolder).toHaveBeenCalledWith('backups')
   expect(getDriveFileById).toHaveBeenCalledWith('latest')
+  expect(invalidateBackupFile).toHaveBeenCalledWith('backups', 'latest')
   expect(db.getAll).toHaveBeenCalledTimes(1)
   expect(db.getAll).toHaveBeenCalledWith('excel')
   const [fileId, content, mime] = updateFileInDrive.mock.calls[0]
@@ -101,6 +106,7 @@ test('does not create or overwrite a backup when the folder or backup is absent'
   await expect(syncBackupSettings(db, config)).resolves.toBe('no-backup')
   expect(getDriveFileById).not.toHaveBeenCalled()
   expect(updateFileInDrive).not.toHaveBeenCalled()
+  expect(invalidateBackupFile).not.toHaveBeenCalled()
   expect(db.getAll).not.toHaveBeenCalled()
 })
 
@@ -137,6 +143,7 @@ test('propagates Google Drive failures', async () => {
       config,
     ),
   ).rejects.toBe(failure)
+  expect(invalidateBackupFile).not.toHaveBeenCalled()
 })
 
 test('serializes backup writes and continues after errors', async () => {

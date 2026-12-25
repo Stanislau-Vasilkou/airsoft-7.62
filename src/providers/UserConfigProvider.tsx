@@ -50,7 +50,7 @@ export const UserConfigProvider: FC<PropsWithChildren> = ({ children }) => {
     } catch (error) {
       console.error('Ошибка резервного копирования настроек', error)
       messageApi.error(
-        `${label} сохранены локально, но резервную копию обновить не удалось.`,
+        `${label} сохранены локально, но не удалось обновить резервную копию или локальный кэш. Проверьте копию на Google Drive.`,
       )
     }
   }

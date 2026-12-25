@@ -3,6 +3,7 @@ import dayjs from 'dayjs'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { loadPriceHistory } from '../services/price-history-service'
+import { invalidatePriceHistory } from '../services/price-history-cache'
 import { PriceHistoryModal } from './PriceHistoryModal'
 
 jest.mock('@ant-design/plots', () => ({
@@ -58,6 +59,9 @@ jest.mock('../services/localStorage-service', () => ({
 }))
 jest.mock('../services/price-history-service', () => ({
   loadPriceHistory: jest.fn(),
+}))
+jest.mock('../services/price-history-cache', () => ({
+  invalidatePriceHistory: jest.fn().mockResolvedValue(undefined),
 }))
 
 let container
@@ -162,12 +166,27 @@ test('shows partial failures and retries, and cancels pending requests on unmoun
   )
   expect(chartPrices()).toEqual([100])
   await click('Повторить загрузку')
+  expect(invalidatePriceHistory).toHaveBeenCalledWith('current-folder')
   const signal = loadPriceHistory.mock.calls[1][2]
   expect(signal.aborted).toBe(false)
   await act(async () => root.unmount())
   expect(signal.aborted).toBe(true)
   resolvePending({ points: [], issues: [], fileCount: 0 })
   root = createRoot(container)
+})
+
+test('refreshes cached backups on demand', async () => {
+  loadPriceHistory.mockResolvedValue({
+    points: [],
+    issues: [],
+    fileCount: 0,
+  })
+  await act(async () =>
+    root.render(<PriceHistoryModal product={product} onClose={jest.fn()} />),
+  )
+  await click('Обновить данные')
+  expect(invalidatePriceHistory).toHaveBeenCalledWith('current-folder')
+  expect(loadPriceHistory).toHaveBeenCalledTimes(2)
 })
 
 test('applies the selected period to the pending history without reloading', async () => {

@@ -33,6 +33,7 @@ import { getCategoriesFromPage } from '../../services/api/page-loaders-service'
 import { queueBackupOperation } from '../../services/backup-settings-service'
 import { loadExportPriceBaseline } from '../../services/export-price-history'
 import { userConfigService } from '../../services/localStorage-service'
+import { invalidateBackupList } from '../../services/price-history-cache'
 import { createProductsExcelFile } from '../../utils'
 import { getExcelConfig } from '../../utils/excel-config'
 import { ExportRisk, validateExport } from '../../utils/export-risk-validation'
@@ -183,6 +184,7 @@ export const ActionButtonsGroup: FC<Props> = ({
           backupFolderId,
           `${dayjs().format('DD-MM-YYYY-HH-mm')}.json`,
         )
+        await invalidateBackupList(backupFolderId)
       })
       messageApi.open({
         key,
@@ -194,7 +196,8 @@ export const ActionButtonsGroup: FC<Props> = ({
       messageApi.open({
         key,
         type: 'error',
-        content: 'Ошибка загрузки резервного файла',
+        content:
+          'Ошибка загрузки резервного файла или обновления локального кэша. Проверьте Google Drive.',
       })
     }
   }

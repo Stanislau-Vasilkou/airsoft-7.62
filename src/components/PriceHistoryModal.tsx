@@ -11,10 +11,18 @@ import {
   Typography,
 } from 'antd'
 import dayjs, { Dayjs } from 'dayjs'
-import React, { FC, useContext, useEffect, useMemo, useState } from 'react'
+import React, {
+  FC,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Product } from '../models/types'
 import { UserConfigContext } from '../providers/UserConfigProvider'
 import { userConfigService } from '../services/localStorage-service'
+import { invalidatePriceHistory } from '../services/price-history-cache'
 import {
   loadPriceHistory,
   PriceHistory,
@@ -44,6 +52,11 @@ export const PriceHistoryModal: FC<Props> = ({ product, onClose }) => {
   const [loading, setLoading] = useState(true)
   const [progress, setProgress] = useState<[number, number]>([0, 0])
   const [attempt, setAttempt] = useState(0)
+  const refreshRequested = useRef(false)
+  const refresh = () => {
+    refreshRequested.current = true
+    setAttempt((value) => value + 1)
+  }
   const start = range?.[0]?.startOf('day').valueOf() ?? -Infinity
   const end = range?.[1]?.endOf('day').valueOf() ?? Infinity
   const deletionHistory = useMemo(
@@ -70,6 +83,10 @@ export const PriceHistoryModal: FC<Props> = ({ product, onClose }) => {
           throw new Error(
             'Папка резервных копий не найдена. Сначала создайте резервную копию.',
           )
+        }
+        if (refreshRequested.current) {
+          refreshRequested.current = false
+          await invalidatePriceHistory(folderId)
         }
         const result = await loadPriceHistory(
           folderId,
@@ -188,6 +205,9 @@ export const PriceHistoryModal: FC<Props> = ({ product, onClose }) => {
             onChange={setCurrency}
             options={['RUB', 'BYN']}
           />
+          <Button onClick={refresh} disabled={loading}>
+            Обновить данные
+          </Button>
         </Flex>
         <Typography.Text type="secondary">
           Даты цен соответствуют датам резервных копий; нулевая точка также
@@ -214,11 +234,7 @@ export const PriceHistoryModal: FC<Props> = ({ product, onClose }) => {
                 showIcon
                 message="Не удалось загрузить историю цен"
                 description={error}
-                action={
-                  <Button onClick={() => setAttempt((value) => value + 1)}>
-                    Повторить
-                  </Button>
-                }
+                action={<Button onClick={refresh}>Повторить</Button>}
               />
             )}
             {deletionHistory.errors.length > 0 && (
@@ -248,10 +264,7 @@ export const PriceHistoryModal: FC<Props> = ({ product, onClose }) => {
                     {history.issues.length > 5 && (
                       <div>Показаны первые 5 ошибок.</div>
                     )}
-                    <Button
-                      size="small"
-                      onClick={() => setAttempt((value) => value + 1)}
-                    >
+                    <Button size="small" onClick={refresh}>
                       Повторить загрузку
                     </Button>
                   </>

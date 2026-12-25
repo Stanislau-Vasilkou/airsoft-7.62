@@ -9,6 +9,7 @@ import {
 } from './api/google-drive-service'
 import { AppDatabase, EXCEL_STORE_NAME } from './indexedDb-service'
 import { authStore } from './localStorage-service'
+import { invalidateBackupFile } from './price-history-cache'
 
 let pendingBackup: Promise<void> = Promise.resolve()
 
@@ -69,5 +70,6 @@ export const syncBackupSettings = (
       throw new Error('Некорректные настройки для резервного копирования')
     }
     await updateFileInDrive(fileId, JSON.stringify(updated), MIME_TYPES.json)
+    await invalidateBackupFile(config.googleBackupFolderId, fileId)
     return 'saved'
   })

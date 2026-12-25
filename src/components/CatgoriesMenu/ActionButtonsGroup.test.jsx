@@ -24,6 +24,7 @@ const mockCreateProductsExcelFile = jest.fn()
 const mockCreateBackupFile = jest.fn()
 const mockUpdateFileInDrive = jest.fn()
 const mockUploadFileToDrive = jest.fn()
+const mockInvalidateBackupList = jest.fn()
 const mockWriteExcel = jest.fn()
 const mockWriteExcelFile = jest.fn()
 const mockValidateExport = jest.fn()
@@ -35,6 +36,10 @@ jest.mock('../../utils/export-risk-validation', () => ({
 }))
 jest.mock('../../services/export-price-history', () => ({
   loadExportPriceBaseline: (...args) => mockLoadExportPriceBaseline(...args),
+}))
+jest.mock('../../services/price-history-cache', () => ({
+  invalidateBackupList: (...args) => mockInvalidateBackupList(...args),
+  invalidateBackupFile: jest.fn(),
 }))
 jest.mock('xlsx', () => ({
   write: (...args) => mockWriteExcel(...args),
@@ -667,6 +672,10 @@ test.each([
     expect(mockWriteExcel).toHaveBeenCalledWith(workbook, expect.any(Object))
     expect(mockUpdateFileInDrive).toHaveBeenCalled()
     expect(mockUploadFileToDrive).toHaveBeenCalled()
+    expect(mockInvalidateBackupList).toHaveBeenCalledWith('folder')
+    expect(mockUploadFileToDrive.mock.invocationCallOrder[0]).toBeLessThan(
+      mockInvalidateBackupList.mock.invocationCallOrder[0],
+    )
   }
   await act(async () => root.unmount())
   delete globalThis.IS_REACT_ACT_ENVIRONMENT

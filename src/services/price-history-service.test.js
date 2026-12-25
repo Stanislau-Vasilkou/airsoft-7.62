@@ -9,6 +9,13 @@ jest.mock('./api/google-drive-service', () => ({
   getDriveFileById: jest.fn(),
   listBackupFilesInFolder: jest.fn(),
 }))
+jest.mock('./price-history-cache', () => ({
+  openPriceHistoryCache: async (_folder, signal) => ({
+    list: (loader) => loader(signal),
+    file: (_id, loader) => loader(signal),
+    save: async () => undefined,
+  }),
+}))
 
 test('collects and sorts matching prices, preserving snapshot rates and reporting invalid backups', async () => {
   const files = [
