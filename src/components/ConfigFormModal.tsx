@@ -42,7 +42,12 @@ export const ConfigFormModal: FC<Props> = ({
 
   useEffect(() => {
     if (open) {
-      form.setFieldsValue(initialState || initialConfigState)
+      const state = initialState || initialConfigState
+      form.setFieldsValue({
+        ...state,
+        priceDropPercent: state.priceDropPercent ?? 50,
+        priceIncreaseFactor: state.priceIncreaseFactor ?? 2,
+      })
     }
   }, [form, initialState, open])
 
@@ -96,6 +101,31 @@ export const ConfigFormModal: FC<Props> = ({
             rules={[{ required: true, message: requiredFieldMessage }]}
           >
             <InputNumber min={0} step={0.1} />
+          </Form.Item>
+        </Flex>
+
+        <Flex gap={20}>
+          <Form.Item<UserConfig>
+            name="priceDropPercent"
+            label="Падение цены, %"
+            tooltip="Порог предупреждения относительно исходной цены в последней резервной копии."
+            rules={[
+              { required: true, message: requiredFieldMessage },
+              { type: 'number', min: 0.01, max: 99.99 },
+            ]}
+          >
+            <InputNumber min={0.01} max={99.99} />
+          </Form.Item>
+          <Form.Item<UserConfig>
+            name="priceIncreaseFactor"
+            label="Рост цены, раз"
+            tooltip="Во сколько раз должна вырасти исходная цена для предупреждения."
+            rules={[
+              { required: true, message: requiredFieldMessage },
+              { type: 'number', min: 1.01 },
+            ]}
+          >
+            <InputNumber min={1.01} step={0.1} />
           </Form.Item>
         </Flex>
 

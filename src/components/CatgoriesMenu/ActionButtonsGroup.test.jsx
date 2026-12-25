@@ -25,7 +25,16 @@ const mockUpdateFileInDrive = jest.fn()
 const mockUploadFileToDrive = jest.fn()
 const mockWriteExcel = jest.fn()
 const mockWriteExcelFile = jest.fn()
+const mockValidateExport = jest.fn()
+const mockLoadExportPriceBaseline = jest.fn()
+const mockMessageError = jest.fn()
 
+jest.mock('../../utils/export-risk-validation', () => ({
+  validateExport: (...args) => mockValidateExport(...args),
+}))
+jest.mock('../../services/export-price-history', () => ({
+  loadExportPriceBaseline: (...args) => mockLoadExportPriceBaseline(...args),
+}))
 jest.mock('xlsx', () => ({
   write: (...args) => mockWriteExcel(...args),
   writeFile: (...args) => mockWriteExcelFile(...args),
@@ -48,8 +57,19 @@ jest.mock('antd', () => {
   const React = jest.requireActual('react')
   const Container = ({ children }) => React.createElement('div', null, children)
   return {
-    Button: ({ children, onClick }) =>
-      React.createElement('button', { onClick }, children),
+    Button: ({ children, onClick, disabled }) =>
+      React.createElement('button', { onClick, disabled }, children),
+    Checkbox: ({ children, checked, onChange }) =>
+      React.createElement(
+        'label',
+        null,
+        React.createElement('input', {
+          type: 'checkbox',
+          checked,
+          onChange,
+        }),
+        children,
+      ),
     Dropdown: ({ children, menu }) =>
       React.createElement(
         'div',
@@ -61,9 +81,13 @@ jest.mock('antd', () => {
       ),
     Flex: Container,
     message: {
-      useMessage: () => [{ open: mockMessageOpen, info: jest.fn() }, null],
+      useMessage: () => [
+        { open: mockMessageOpen, info: jest.fn(), error: mockMessageError },
+        null,
+      ],
     },
-    Modal: () => null,
+    Modal: ({ children, open, footer }) =>
+      open ? React.createElement('div', null, children, footer) : null,
     Tooltip: Container,
     Typography: { Text: Container },
   }
@@ -225,6 +249,181 @@ test('cancels a category listing download without saving partial products', asyn
   delete globalThis.IS_REACT_ACT_ENVIRONMENT
 })
 
+test('rejects confirmation if a product changes after the review', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  let product = { id: '1', title: 'Товар', article: 'A', price: '10' }
+  mockFindAllByCategoryPath.mockImplementation(async () => [product])
+  mockGetExcelColumns.mockResolvedValue([])
+  mockCreateProductsExcelFile.mockReturnValue({})
+  mockLoadExportPriceBaseline.mockResolvedValue(null)
+  mockValidateExport.mockReturnValue({
+    risks: [
+      {
+        product,
+        previousPrice: 100,
+        previousDate: '2026-01-01',
+        reason: 'Цена снизилась',
+      },
+    ],
+    uncomparedCount: 0,
+  })
+  mockWriteExcel.mockReturnValue(new Uint8Array())
+  const errorSpy = jest
+    .spyOn(console, 'error')
+    .mockImplementation(() => undefined)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(
+      <UserConfigContext.Provider value={{ excelFileId: 'file' }}>
+        <ActionButtonsGroup
+          selectedCategories={['/category']}
+          onChangeDbData={jest.fn()}
+        />
+      </UserConfigContext.Provider>,
+    )
+  })
+  const item = Array.from(
+    container.querySelectorAll('[data-dropdown] > div'),
+  ).find((element) => element.textContent.includes('Выгрузить в Google Drive'))
+  await act(async () => item.click())
+  const checkbox = container.querySelector('input[type="checkbox"]')
+  expect(checkbox).not.toBeNull()
+  await act(async () => checkbox.click())
+  product = { ...product, price: '1' }
+  const upload = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent.includes('Повторно проверить и загрузить'),
+  )
+  await act(async () => upload.click())
+
+  expect(mockUpdateFileInDrive).not.toHaveBeenCalled()
+  expect(mockMessageError).toHaveBeenCalledWith(
+    expect.stringContaining('Данные или настройки изменились'),
+  )
+  await act(async () => root.unmount())
+  errorSpy.mockRestore()
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
+
+test('uploads the reviewed workbook only after the risk is confirmed', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const product = { id: '1', title: 'Товар', article: 'A', price: '10' }
+  const workbook = {}
+  mockFindAllByCategoryPath.mockResolvedValue([product])
+  mockGetExcelColumns.mockResolvedValue([])
+  mockCreateProductsExcelFile.mockReturnValue(workbook)
+  mockLoadExportPriceBaseline.mockResolvedValue(null)
+  mockValidateExport.mockReturnValue({
+    risks: [
+      {
+        product,
+        previousPrice: 100,
+        previousDate: '2026-01-01',
+        reason: 'Цена снизилась',
+      },
+    ],
+    uncomparedCount: 0,
+  })
+  mockWriteExcel.mockReturnValue(new Uint8Array([1, 2, 3]))
+  mockUpdateFileInDrive.mockResolvedValue()
+  mockCreateBackupFile.mockResolvedValue('{}')
+  mockUploadFileToDrive.mockResolvedValue()
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(
+      <UserConfigContext.Provider
+        value={{ excelFileId: 'file', googleBackupFolderId: 'backup' }}
+      >
+        <ActionButtonsGroup
+          selectedCategories={['/category']}
+          onChangeDbData={jest.fn()}
+        />
+      </UserConfigContext.Provider>,
+    )
+  })
+  const item = Array.from(
+    container.querySelectorAll('[data-dropdown] > div'),
+  ).find((element) => element.textContent.includes('Выгрузить в Google Drive'))
+  await act(async () => item.click())
+  const upload = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent.includes('Повторно проверить и загрузить'),
+  )
+  expect(upload.disabled).toBe(true)
+  await act(async () =>
+    container.querySelector('input[type="checkbox"]').click(),
+  )
+  expect(upload.disabled).toBe(false)
+  await act(async () => upload.click())
+  expect(mockCreateProductsExcelFile).toHaveBeenCalledTimes(1)
+  expect(mockWriteExcel).toHaveBeenCalledWith(workbook, expect.any(Object))
+  expect(mockUpdateFileInDrive).toHaveBeenCalledWith(
+    'file',
+    expect.any(Blob),
+    expect.any(String),
+  )
+  await act(async () => root.unmount())
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
+
+test.each([false, true])(
+  'warns about uncompared products and allows upload when backup failure is %s',
+  async (backupFails) => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const product = { id: '1', title: 'Товар', article: 'A', price: '10' }
+    mockFindAllByCategoryPath.mockResolvedValue([product])
+    mockGetExcelColumns.mockResolvedValue([])
+    mockCreateProductsExcelFile.mockReturnValue({})
+    if (backupFails) {
+      mockLoadExportPriceBaseline.mockRejectedValue(new Error('Ошибка Drive'))
+    } else {
+      mockLoadExportPriceBaseline.mockResolvedValue(null)
+    }
+    mockValidateExport.mockReturnValue({ risks: [], uncomparedCount: 1 })
+    mockWriteExcel.mockReturnValue(new Uint8Array())
+    mockUpdateFileInDrive.mockResolvedValue()
+    mockCreateBackupFile.mockResolvedValue('{}')
+    mockUploadFileToDrive.mockResolvedValue()
+    const errorSpy = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(
+        <UserConfigContext.Provider
+          value={{ excelFileId: 'file', googleBackupFolderId: 'backup' }}
+        >
+          <ActionButtonsGroup
+            selectedCategories={['/category']}
+            onChangeDbData={jest.fn()}
+          />
+        </UserConfigContext.Provider>,
+      )
+    })
+    const item = Array.from(
+      container.querySelectorAll('[data-dropdown] > div'),
+    ).find((element) =>
+      element.textContent.includes('Выгрузить в Google Drive'),
+    )
+    await act(async () => item.click())
+    expect(container.textContent).toContain('Не удалось сравнить цены для 1')
+    if (backupFails) {
+      expect(container.textContent).toContain('Не удалось прочитать историю')
+    }
+    expect(mockUpdateFileInDrive).not.toHaveBeenCalled()
+    const upload = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent.includes('Повторно проверить и загрузить'),
+    )
+    expect(upload.disabled).toBe(false)
+    await act(async () => upload.click())
+    expect(mockUpdateFileInDrive).toHaveBeenCalled()
+    await act(async () => root.unmount())
+    errorSpy.mockRestore()
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT
+  },
+)
+
 test('saves categories only after the catalog request completes', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const container = document.createElement('div')
@@ -358,6 +557,8 @@ test.each([
   mockGetExcelColumns.mockResolvedValue(columns)
   mockCreateProductsExcelFile.mockReturnValue(workbook)
   mockWriteExcel.mockReturnValue(new Uint8Array())
+  mockValidateExport.mockReturnValue({ risks: [], uncomparedCount: 0 })
+  mockLoadExportPriceBaseline.mockResolvedValue(null)
   mockCreateBackupFile.mockResolvedValue(
     '{"products":[],"categories":[],"excel":[]}',
   )

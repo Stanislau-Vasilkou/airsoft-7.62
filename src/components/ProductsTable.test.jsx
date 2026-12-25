@@ -5,6 +5,7 @@ import { ProductsTable } from './ProductsTable'
 
 const mockGetAllProducts = jest.fn()
 const mockFindAllByCategoryPath = jest.fn()
+const mockFindAllBySearchTerm = jest.fn()
 const mockAddProduct = jest.fn()
 const mockValidateRequiredFields = jest.fn()
 let mockPathname = '/products/invalid'
@@ -88,6 +89,7 @@ jest.mock('../hooks/db/useProductDBStore', () => ({
   useProductDBStore: () => ({
     getAllProducts: mockGetAllProducts,
     findAllByCategoryPath: mockFindAllByCategoryPath,
+    findAllBySearchTerm: mockFindAllBySearchTerm,
     addProduct: mockAddProduct,
   }),
 }))
@@ -128,6 +130,7 @@ beforeEach(() => {
   mockSearch = ''
   mockGetAllProducts.mockResolvedValue([])
   mockFindAllByCategoryPath.mockResolvedValue([])
+  mockFindAllBySearchTerm.mockResolvedValue([])
   mockValidateRequiredFields.mockReturnValue([])
   container = document.createElement('div')
   root = createRoot(container)
@@ -176,6 +179,16 @@ test('does not show the banner in a category table', async () => {
   await act(async () => root.render(<ProductsTable />))
 
   expect(container.querySelector('[role="alert"]')).toBeNull()
+})
+
+test('searches all fields even with an old article-only URL parameter', async () => {
+  mockPathname = '/'
+  mockSearch = 'search=prive&searchByArticle=true'
+  mockFindAllBySearchTerm.mockResolvedValue([{ id: '1', title: 'Привод' }])
+  await act(async () => root.render(<ProductsTable />))
+
+  expect(mockFindAllBySearchTerm).toHaveBeenCalledWith('prive')
+  expect(container.textContent).toContain('Привод')
 })
 
 test('refreshes invalid products when the category filter changes', async () => {

@@ -42,8 +42,6 @@ export const ProductsTable: FC = () => {
   const productCardRef = useRef<ProductCardRef>(null)
   const [searchParams] = useSearchParams()
   const searchTerm = searchParams.get(QueryParams.SEARCH)?.trim() || ''
-  const searchByArticle =
-    searchParams.get(QueryParams.SEARCH_BY_ARTICLE) === 'true'
   const searchParamsString = searchParams.toString()
   const invalidCategoryPaths = useMemo(
     () =>
@@ -87,11 +85,11 @@ export const ProductsTable: FC = () => {
               (!article?.trim() || !price?.trim()),
           )
         : searchTerm.length
-          ? await findAllBySearchTerm(searchTerm, searchByArticle)
+          ? await findAllBySearchTerm(searchTerm)
           : await findAllByCategoryPath(pathname)
     setProducts(storedProduct)
     setLoading(false)
-  }, [pathname, searchTerm, searchByArticle, invalidCategoryPaths])
+  }, [pathname, searchTerm, invalidCategoryPaths])
 
   useEffect(() => {
     loadProducts()

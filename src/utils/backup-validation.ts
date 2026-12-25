@@ -33,7 +33,16 @@ export const isValidUserConfig = (value: unknown): value is UserConfig => {
     typeof config.excelFileName === 'string' &&
     typeof config.excelSheetName === 'string' &&
     typeof config.googleFolderId === 'string' &&
-    typeof config.googleBackupFolderId === 'string'
+    typeof config.googleBackupFolderId === 'string' &&
+    (config.priceDropPercent === undefined ||
+      (typeof config.priceDropPercent === 'number' &&
+        Number.isFinite(config.priceDropPercent) &&
+        config.priceDropPercent > 0 &&
+        config.priceDropPercent < 100)) &&
+    (config.priceIncreaseFactor === undefined ||
+      (typeof config.priceIncreaseFactor === 'number' &&
+        Number.isFinite(config.priceIncreaseFactor) &&
+        config.priceIncreaseFactor > 1))
   )
 }
 

@@ -199,7 +199,11 @@ export const getAllProductsLeafsPaths = (category: Category): string[] => {
 
 export const createProductsExcelFile = (
   data: Product[],
-  { exchangeRate, deliveryRate, excelSheetName }: Required<UserConfig>,
+  {
+    exchangeRate,
+    deliveryRate,
+    excelSheetName,
+  }: Pick<UserConfig, 'exchangeRate' | 'deliveryRate' | 'excelSheetName'>,
   columns: ExcelColumn[],
 ) => {
   const excelData = data.map((product) => {

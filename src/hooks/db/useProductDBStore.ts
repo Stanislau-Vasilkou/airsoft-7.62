@@ -10,6 +10,19 @@ import { readDeletionDates } from '../../utils/product-lifecycle'
 
 const PRODUCTS_BATCH_SIZE = 200
 
+const getSearchableValues = (value: unknown): string[] => {
+  if (typeof value === 'string') {
+    return [value]
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return [String(value)]
+  }
+  if (value && typeof value === 'object') {
+    return Object.values(value).flatMap(getSearchableValues)
+  }
+  return []
+}
+
 const equalProductData = (left: unknown, right: unknown): boolean => {
   if (left === right) {
     return true
@@ -206,7 +219,6 @@ export function useProductDBStore(db: IDBPDatabase<AppDatabase>) {
 
   const findAllBySearchTerm = async (
     searchTerm: string,
-    searchByArticle = false,
   ): Promise<Product[]> => {
     const products = await getAllProducts()
     const searchTerms = searchTerm
@@ -216,24 +228,8 @@ export function useProductDBStore(db: IDBPDatabase<AppDatabase>) {
       .filter(Boolean)
 
     return products.filter((product) => {
-      if (searchByArticle) {
-        const article = product.article?.toLocaleLowerCase() || ''
-        return searchTerms.every((term) => article.includes(term))
-      }
-
-      const searchableText = [
-        product.id,
-        product.image,
-        product.title,
-        product.price,
-        product.details,
-      ]
-        .map((field) =>
-          (typeof field === 'string'
-            ? field
-            : JSON.stringify(field) || ''
-          ).toLocaleLowerCase(),
-        )
+      const searchableText = getSearchableValues(product)
+        .map((field) => field.toLocaleLowerCase())
         .join(' ')
 
       return searchTerms.every((term) => searchableText.includes(term))

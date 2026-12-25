@@ -1,6 +1,7 @@
 import { DownOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import {
   Button,
+  Checkbox,
   Dropdown,
   Flex,
   message,
@@ -30,15 +31,26 @@ import {
 } from '../../services/api/google-drive-service'
 import { getCategoriesFromPage } from '../../services/api/page-loaders-service'
 import { queueBackupOperation } from '../../services/backup-settings-service'
+import { loadExportPriceBaseline } from '../../services/export-price-history'
 import { userConfigService } from '../../services/localStorage-service'
 import { createProductsExcelFile } from '../../utils'
 import { getExcelColumns } from '../../utils/excel-config'
+import { ExportRisk, validateExport } from '../../utils/export-risk-validation'
 import { prepareProductsUpdate } from '../../utils/products-update'
 import { ParseProductsProgressModal } from '../ParseProductsProgressModal'
 
 type Props = {
   selectedCategories: string[]
   onChangeDbData: () => void
+}
+
+type ExportReview = {
+  snapshot: string
+  blob: Blob
+  fileId: string
+  risks: ExportRisk[]
+  uncomparedCount: number
+  historyIssue: string | null
 }
 
 export const ActionButtonsGroup: FC<Props> = ({
@@ -49,7 +61,7 @@ export const ActionButtonsGroup: FC<Props> = ({
   const [isInvalidProductsModalOpen, setIsInvalidProductsModalOpen] =
     useState(false)
   const [pendingExportAction, setPendingExportAction] = useState<
-    'upload' | 'export' | null
+    'export' | null
   >(null)
   const [isUpdating, setIsUpdating] = useState(false)
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(false)
@@ -60,6 +72,16 @@ export const ActionButtonsGroup: FC<Props> = ({
   const updateAbortController = useRef<AbortController | null>(null)
   const categoriesAbortController = useRef<AbortController | null>(null)
   const userConfig = useContext(UserConfigContext)
+  const selectedCategoriesRef = useRef(selectedCategories)
+  const userConfigRef = useRef(userConfig)
+  selectedCategoriesRef.current = selectedCategories
+  userConfigRef.current = userConfig
+  const [exportReview, setExportReview] = useState<ExportReview | null>(null)
+  const [confirmedRisks, setConfirmedRisks] = useState<string[]>([])
+  const [checkingExport, setCheckingExport] = useState(false)
+  const [exportProgress, setExportProgress] = useState('')
+  const exportAbort = useRef<AbortController | null>(null)
+  const exportInProgress = useRef(false)
   const navigate = useNavigate()
 
   const db = useContext(IndexedDbContext)
@@ -92,7 +114,7 @@ export const ActionButtonsGroup: FC<Props> = ({
 
   const getActiveProducts = async () => {
     const data: Product[] = []
-    for (const category of selectedCategories) {
+    for (const category of selectedCategoriesRef.current) {
       const products = await findAllByCategoryPath(category)
       data.push(...products.filter(({ deleted }) => !deleted))
     }
@@ -177,40 +199,127 @@ export const ActionButtonsGroup: FC<Props> = ({
     }
   }
 
-  const handleUploadToGoogleDrive = async () => {
+  const getExportSnapshot = async () => {
+    const categories = [...selectedCategoriesRef.current]
+    const config = userConfigService.obtain() || userConfigRef.current
+    const data = await getActiveProducts()
+    const columns = await getExcelColumns(db)
+    return { categories, config, data, columns }
+  }
+
+  const uploadReviewedExport = async (review: ExportReview) => {
     const key = 'updloading'
+    const current = await getExportSnapshot()
+    if (JSON.stringify(current) !== review.snapshot) {
+      throw new Error('Данные или настройки изменились. Повторите проверку.')
+    }
+    messageApi.open({
+      key,
+      type: 'loading',
+      content: 'Загрузка проверенного файла в папку...',
+      duration: 0,
+    })
+    await updateFileInDrive(review.fileId, review.blob, MIME_TYPES.xlsx)
+    setExportReview(null)
+    messageApi.open({
+      key,
+      type: 'success',
+      content: 'Файл успешно загружен',
+      duration: 5,
+    })
+    await handleUploadBackupToGoogleDrive()
+  }
+
+  const handleUploadToGoogleDrive = async () => {
+    if (exportInProgress.current) {
+      return
+    }
+    exportInProgress.current = true
+    const controller = new AbortController()
+    exportAbort.current = controller
+    setCheckingExport(true)
+    setExportProgress('Подготовка Excel и проверка истории цен...')
     try {
-      messageApi.open({
-        key,
-        type: 'loading',
-        content: 'Загрузка файла в папку...',
-        duration: 0,
-      })
-      const data = await getActiveProducts()
-      const columns = await getExcelColumns(db)
-      const workbook = createProductsExcelFile(data, userConfig, columns)
-      const wbout = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })
-      const blob = new Blob([wbout], {
-        type: MIME_TYPES.xlsx,
-      })
-      await updateFileInDrive(
-        `${userConfig.excelFileId}`,
-        blob,
-        MIME_TYPES.xlsx,
+      const snapshot = await getExportSnapshot()
+      const { data, columns, config } = snapshot
+      const workbook = createProductsExcelFile(data, config, columns)
+      let baseline = null
+      let historyIssue: string | null = null
+      try {
+        baseline = await loadExportPriceBaseline(
+          config.googleBackupFolderId,
+          controller.signal,
+        )
+      } catch (error) {
+        if (controller.signal.aborted) {
+          throw error
+        }
+        console.error('Ошибка чтения истории цен', error)
+        historyIssue = 'Не удалось прочитать историю цен в Google Drive'
+      }
+      const { risks, uncomparedCount } = validateExport(
+        data,
+        baseline,
+        config.priceDropPercent ?? 50,
+        config.priceIncreaseFactor ?? 2,
       )
-      messageApi.open({
-        key,
-        type: 'success',
-        content: 'Файл успешно загружен',
-        duration: 5,
-      })
-      await handleUploadBackupToGoogleDrive()
+      if (controller.signal.aborted) {
+        throw new Error('Проверка отменена')
+      }
+      const wbout = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })
+      const review: ExportReview = {
+        snapshot: JSON.stringify(snapshot),
+        blob: new Blob([wbout], { type: MIME_TYPES.xlsx }),
+        fileId: config.excelFileId,
+        risks,
+        uncomparedCount,
+        historyIssue,
+      }
+      setConfirmedRisks([])
+      if (risks.length || uncomparedCount) {
+        setExportReview(review)
+      } else {
+        await uploadReviewedExport(review)
+      }
     } catch (err) {
-      messageApi.open({
-        key,
-        type: 'error',
-        content: 'Ошибка загрузки файла',
-      })
+      console.error('Проверка или загрузка Excel не выполнена', err)
+      messageApi.error(
+        controller.signal.aborted
+          ? 'Проверка отменена. Файл не загружен.'
+          : `Файл не загружен: ${err instanceof Error ? err.message : 'ошибка проверки'}`,
+      )
+    } finally {
+      exportAbort.current = null
+      exportInProgress.current = false
+      setCheckingExport(false)
+    }
+  }
+
+  const handleConfirmedUpload = async () => {
+    if (!exportReview || exportInProgress.current) {
+      return
+    }
+    if (
+      exportReview.risks.some(
+        (_, index) => !confirmedRisks.includes(String(index)),
+      )
+    ) {
+      return
+    }
+    exportInProgress.current = true
+    setCheckingExport(true)
+    setExportProgress('Проверка изменений и загрузка файла...')
+    try {
+      await uploadReviewedExport(exportReview)
+    } catch (error) {
+      console.error('Ошибка загрузки проверенного файла', error)
+      setExportReview(null)
+      messageApi.error(
+        `Файл не загружен: ${error instanceof Error ? error.message : 'ошибка проверки'}`,
+      )
+    } finally {
+      exportInProgress.current = false
+      setCheckingExport(false)
     }
   }
 
@@ -366,12 +475,6 @@ export const ActionButtonsGroup: FC<Props> = ({
   }
 
   const handleUploadToGoogleDriveClick = async () => {
-    if (await hasInvalidExportData()) {
-      setPendingExportAction('upload')
-      setIsInvalidProductsModalOpen(true)
-      return
-    }
-
     await handleUploadToGoogleDrive()
   }
 
@@ -389,10 +492,6 @@ export const ActionButtonsGroup: FC<Props> = ({
     const action = pendingExportAction
     setPendingExportAction(null)
     setIsInvalidProductsModalOpen(false)
-
-    if (action === 'upload') {
-      await handleUploadToGoogleDrive()
-    }
 
     if (action === 'export') {
       await handleExportDataToExcelFile()
@@ -473,6 +572,84 @@ export const ActionButtonsGroup: FC<Props> = ({
   return (
     <Flex vertical gap={10} style={{ width: '100%' }}>
       {messageContext}
+      <Modal
+        title="Проверка перед загрузкой"
+        open={checkingExport}
+        closable={false}
+        maskClosable={false}
+        footer={
+          exportAbort.current ? (
+            <Button onClick={() => exportAbort.current?.abort()}>
+              Отменить проверку
+            </Button>
+          ) : null
+        }
+      >
+        {exportProgress || 'Проверка данных...'}
+      </Modal>
+      <Modal
+        title="Риски в выгрузке"
+        open={Boolean(exportReview)}
+        onCancel={() => setExportReview(null)}
+        width={800}
+        footer={[
+          <Button key="cancel" onClick={() => setExportReview(null)}>
+            Отмена
+          </Button>,
+          <Button
+            key="upload"
+            type="primary"
+            disabled={
+              !exportReview ||
+              exportReview.risks.some(
+                (_, index) => !confirmedRisks.includes(String(index)),
+              )
+            }
+            onClick={handleConfirmedUpload}
+          >
+            Повторно проверить и загрузить
+          </Button>,
+        ]}
+      >
+        <Typography.Text>
+          Подтвердите каждое существенное изменение цены. Резервная копия не
+          обязательно отражает последнюю опубликованную цену.
+        </Typography.Text>
+        {Boolean(exportReview?.uncomparedCount) && (
+          <div>
+            <Typography.Text type="warning">
+              {exportReview?.historyIssue
+                ? `${exportReview.historyIssue}. `
+                : ''}
+              {`Не удалось сравнить цены для ${exportReview?.uncomparedCount} товаров: отсутствует или некорректна текущая либо предыдущая цена. Их можно выгрузить без сравнения.`}
+            </Typography.Text>
+          </div>
+        )}
+        <div style={{ maxHeight: 450, overflowY: 'auto' }}>
+          {exportReview?.risks.map((risk, index) => (
+            <div key={`${risk.product.id}-${index}`} style={{ marginTop: 16 }}>
+              <Typography.Text strong>
+                {risk.product.title} ({risk.product.article || risk.product.id})
+              </Typography.Text>
+              <div>{`Исходная цена: ${risk.product.price} RUB`}</div>
+              <div>{`Резервная копия от ${risk.previousDate}: ${risk.previousPrice} RUB`}</div>
+              <div>{risk.reason}</div>
+              <Checkbox
+                checked={confirmedRisks.includes(String(index))}
+                onChange={(event) =>
+                  setConfirmedRisks((current) =>
+                    event.target.checked
+                      ? [...current, String(index)]
+                      : current.filter((id) => id !== String(index)),
+                  )
+                }
+              >
+                Подтверждаю эту цену
+              </Checkbox>
+            </div>
+          ))}
+        </div>
+      </Modal>
       <ParseProductsProgressModal
         show={isUpdating || isCategoriesLoading}
         categoriesCount={isCategoriesLoading ? 1 : categoriesCount}

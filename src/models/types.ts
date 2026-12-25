@@ -43,6 +43,8 @@ export type UserConfig = {
   parserConcurrency: number
   requestIntervalMin: number
   requestIntervalMax: number
+  priceDropPercent?: number
+  priceIncreaseFactor?: number
 }
 
 export type ParserConfig = Pick<
@@ -99,6 +101,5 @@ export type BackupFile = {
 export enum QueryParams {
   CATEGORIES = 'categories',
   SEARCH = 'search',
-  SEARCH_BY_ARTICLE = 'searchByArticle',
   UNAUTHORIZED = 'unauthorized',
 }

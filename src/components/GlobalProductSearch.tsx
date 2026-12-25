@@ -1,5 +1,5 @@
 import { SearchOutlined } from '@ant-design/icons'
-import { Button, Checkbox, Flex, Input } from 'antd'
+import { Button, Flex, Input } from 'antd'
 import React, { FC, KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { QueryParams } from '../models/types'
@@ -10,16 +10,10 @@ export const GlobalProductSearch: FC = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [value, setValue] = useState(searchParams.get(QueryParams.SEARCH) || '')
-  const [searchByArticle, setSearchByArticle] = useState(
-    searchParams.get(QueryParams.SEARCH_BY_ARTICLE) === 'true',
-  )
   const timeoutRef = useRef<number | null>(null)
 
   useEffect(() => {
     setValue(searchParams.get(QueryParams.SEARCH) || '')
-    setSearchByArticle(
-      searchParams.get(QueryParams.SEARCH_BY_ARTICLE) === 'true',
-    )
   }, [searchParams])
 
   useEffect(
@@ -41,9 +35,6 @@ export const GlobalProductSearch: FC = () => {
     timeoutRef.current = window.setTimeout(() => {
       const params = new URLSearchParams()
       params.set(QueryParams.SEARCH, searchValue)
-      if (searchByArticle) {
-        params.set(QueryParams.SEARCH_BY_ARTICLE, 'true')
-      }
       navigate(`/?${params.toString()}`)
     }, SEARCH_DELAY)
   }
@@ -74,13 +65,6 @@ export const GlobalProductSearch: FC = () => {
           Найти
         </Button>
       </Flex>
-      <Checkbox
-        checked={searchByArticle}
-        onChange={(event) => setSearchByArticle(event.target.checked)}
-        style={{ color: 'var(--ant-color-text)' }}
-      >
-        Искать только по артикулу
-      </Checkbox>
     </Flex>
   )
 }

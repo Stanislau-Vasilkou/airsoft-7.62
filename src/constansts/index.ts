@@ -34,6 +34,8 @@ export const initialConfigState: UserConfig = {
   parserConcurrency: 10,
   requestIntervalMin: 0,
   requestIntervalMax: 0,
+  priceDropPercent: 50,
+  priceIncreaseFactor: 2,
 }
 
 export const ROUTES = {

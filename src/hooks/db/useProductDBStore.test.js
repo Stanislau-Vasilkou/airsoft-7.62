@@ -107,3 +107,59 @@ test('does not open a transaction or notify for an empty list', async () => {
   expect(db.transaction).not.toHaveBeenCalled()
   expect(notifyProductDbChanged).not.toHaveBeenCalled()
 })
+
+describe('product search', () => {
+  const product = {
+    id: 'id-764',
+    article: 'АВ-123',
+    title: 'Привод',
+    price: '30000',
+    category: 'Электроприводы',
+    parentCategory: 'Страйкбол',
+    path: '/catalog/rifles',
+    image: 'https://example.com/photo.webp',
+    details: [{ name: 'Материал', value: 'Титан' }],
+    createdAt: '2022-01-02T03:04:05Z',
+    updatedAt: '2023-02-03T04:05:06Z',
+    deletedAt: '2024-03-04T05:06:07Z',
+    deletionHistory: ['2021-04-05T06:07:08Z'],
+    deleted: true,
+  }
+  const other = { id: 'other', title: 'Другой товар' }
+  const db = {
+    transaction: () => ({
+      objectStore: () => ({
+        getAll: async () => [product, other],
+      }),
+    }),
+  }
+
+  test.each([
+    'id-764',
+    'ав-123',
+    'привод',
+    '30000',
+    'электроприводы',
+    'страйкбол',
+    '/catalog/rifles',
+    'photo.webp',
+    'материал',
+    'титан',
+    '2022-01-02',
+    '2023-02-03',
+    '2024-03-04',
+    '2021-04-05',
+    'true',
+  ])('finds a product by field value %s', async (query) => {
+    expect(await useProductDBStore(db).findAllBySearchTerm(query)).toEqual([
+      product,
+    ])
+  })
+
+  test('matches all query words across fields, not property names', async () => {
+    const { findAllBySearchTerm } = useProductDBStore(db)
+    expect(await findAllBySearchTerm(' ТИТАН   ав-123 ')).toEqual([product])
+    expect(await findAllBySearchTerm('титан отсутствует')).toEqual([])
+    expect(await findAllBySearchTerm('deletionHistory')).toEqual([])
+  })
+})
