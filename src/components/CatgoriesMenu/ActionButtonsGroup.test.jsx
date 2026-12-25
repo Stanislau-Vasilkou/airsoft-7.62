@@ -19,6 +19,7 @@ const mockGetLastModifiedFileInFolder = jest.fn()
 const mockGetDriveFileById = jest.fn()
 const mockFindAllByCategoryPath = jest.fn()
 const mockGetExcelColumns = jest.fn()
+const mockGetCategoryMappings = jest.fn()
 const mockCreateProductsExcelFile = jest.fn()
 const mockCreateBackupFile = jest.fn()
 const mockUpdateFileInDrive = jest.fn()
@@ -43,7 +44,13 @@ jest.mock('../../utils', () => ({
   createProductsExcelFile: (...args) => mockCreateProductsExcelFile(...args),
 }))
 jest.mock('../../utils/excel-config', () => ({
-  getExcelColumns: (...args) => mockGetExcelColumns(...args),
+  getExcelConfig: async (...args) => ({
+    id: 'config',
+    columns: await mockGetExcelColumns(...args),
+    categoryMappings: mockGetCategoryMappings() ?? [
+      { path: '/category', value: 'custom-category' },
+    ],
+  }),
 }))
 
 jest.mock('react-router', () => ({ useNavigate: () => jest.fn() }), {
@@ -267,6 +274,7 @@ test('rejects confirmation if a product changes after the review', async () => {
     ],
     uncomparedCount: 0,
   })
+
   mockWriteExcel.mockReturnValue(new Uint8Array())
   const errorSpy = jest
     .spyOn(console, 'error')
@@ -296,6 +304,63 @@ test('rejects confirmation if a product changes after the review', async () => {
   )
   await act(async () => upload.click())
 
+  expect(mockUpdateFileInDrive).not.toHaveBeenCalled()
+  expect(mockMessageError).toHaveBeenCalledWith(
+    expect.stringContaining('Данные или настройки изменились'),
+  )
+  await act(async () => root.unmount())
+  errorSpy.mockRestore()
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT
+})
+
+test('rejects confirmation if category mappings change after review', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const product = { id: '1', title: 'Товар', article: 'A', price: '10' }
+  mockFindAllByCategoryPath.mockResolvedValue([product])
+  mockGetExcelColumns.mockResolvedValue([])
+  mockGetCategoryMappings
+    .mockReturnValueOnce([{ path: '/category', value: 'first' }])
+    .mockReturnValue([{ path: '/category', value: 'changed' }])
+  mockCreateProductsExcelFile.mockReturnValue({})
+  mockLoadExportPriceBaseline.mockResolvedValue(null)
+  mockValidateExport.mockReturnValue({
+    risks: [
+      {
+        product,
+        previousPrice: 100,
+        previousDate: '2026-01-01',
+        reason: 'Цена снизилась',
+      },
+    ],
+    uncomparedCount: 0,
+  })
+  mockWriteExcel.mockReturnValue(new Uint8Array())
+  const errorSpy = jest
+    .spyOn(console, 'error')
+    .mockImplementation(() => undefined)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(
+      <UserConfigContext.Provider value={{ excelFileId: 'file' }}>
+        <ActionButtonsGroup
+          selectedCategories={['/category']}
+          onChangeDbData={jest.fn()}
+        />
+      </UserConfigContext.Provider>,
+    )
+  })
+  const item = Array.from(
+    container.querySelectorAll('[data-dropdown] > div'),
+  ).find((element) => element.textContent.includes('Выгрузить в Google Drive'))
+  await act(async () => item.click())
+  await act(async () =>
+    container.querySelector('input[type="checkbox"]').click(),
+  )
+  const upload = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent.includes('Повторно проверить и загрузить'),
+  )
+  await act(async () => upload.click())
   expect(mockUpdateFileInDrive).not.toHaveBeenCalled()
   expect(mockMessageError).toHaveBeenCalledWith(
     expect.stringContaining('Данные или настройки изменились'),
@@ -590,6 +655,7 @@ test.each([
     [product],
     userConfig,
     columns,
+    [{ path: '/category', value: 'custom-category' }],
   )
   if (destination === 'local') {
     expect(mockWriteExcelFile).toHaveBeenCalledWith(

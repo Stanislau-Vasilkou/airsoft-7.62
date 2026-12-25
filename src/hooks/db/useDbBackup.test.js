@@ -110,6 +110,9 @@ test('backs up and restores all records and fields, including deleted products',
           { name: 'Товар', field: 'title', width: 3 },
           { name: 'Код', field: 'id', width: 2 },
         ],
+        categoryMappings: [
+          { path: '/category/pistols/gas', value: 'pistols-gas' },
+        ],
       },
     ],
   }
@@ -184,6 +187,23 @@ test.each([
       products: [],
       excel: [
         { id: 'config', columns: [{ name: 'x', field: 'title', width: 11 }] },
+      ],
+    },
+  ],
+  [
+    'duplicate category mappings',
+    {
+      categories: [],
+      products: [],
+      excel: [
+        {
+          id: 'config',
+          columns: [{ name: 'x', field: 'title', width: 2 }],
+          categoryMappings: [
+            { path: '/a', value: 'one' },
+            { path: '/a', value: 'two' },
+          ],
+        },
       ],
     },
   ],

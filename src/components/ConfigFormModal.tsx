@@ -191,7 +191,7 @@ export const ConfigFormModal: FC<Props> = ({
         <Form.Item<UserConfig>
           label={
             <Tooltip title="ID основной папки Google Drive, в которую приложение загружает Excel-файл с товарами. Скопируйте идентификатор из URL папки после /folders/.">
-              Идентификатор папки в Google Диск
+              Идентификатор основной папки в Google Диск
             </Tooltip>
           }
           name="googleFolderId"
@@ -216,7 +216,7 @@ export const ConfigFormModal: FC<Props> = ({
         <Form.Item<UserConfig>
           label={
             <Tooltip title="ID Excel-файла в Google Drive, который приложение обновляет при выгрузке товаров. Скопируйте значение из URL файла или используйте ссылку «Проверить».">
-              Идентификатор файла в Google Drive
+              Идентификатор Excel-файла в Google Диск
             </Tooltip>
           }
           name="excelFileId"

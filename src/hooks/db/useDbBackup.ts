@@ -10,7 +10,7 @@ import { userConfigService } from '../../services/localStorage-service'
 import { notifyProductDbChanged } from '../../services/product-db-events'
 import { createDbBackupFile } from '../../utils'
 import { isValidBackup } from '../../utils/backup-validation'
-import { isValidExcelColumns } from '../../utils/excel-config'
+import { isValidExcelConfig } from '../../utils/excel-config'
 
 export const useDbBackup = (db: IDBPDatabase<AppDatabase>) => {
   const createBackupFile = async () => {
@@ -25,10 +25,7 @@ export const useDbBackup = (db: IDBPDatabase<AppDatabase>) => {
       tx.done,
     ])
     if (
-      excel.some(
-        (config) =>
-          config.id !== 'config' || !isValidExcelColumns(config.columns),
-      ) ||
+      excel.some((config) => !isValidExcelConfig(config)) ||
       excel.length > 1
     ) {
       throw new Error('Некорректная конфигурация Excel')

@@ -1,8 +1,32 @@
 import { IDBPDatabase } from 'idb'
-import { ExcelColumn, ExcelField } from '../models/types'
+import {
+  Category,
+  ExcelCategoryMapping,
+  ExcelColumn,
+  ExcelConfig,
+  ExcelField,
+} from '../models/types'
 import { AppDatabase, EXCEL_STORE_NAME } from '../services/indexedDb-service'
 
 type StandardExcelField = Exclude<ExcelField, `detail:${string}`>
+
+export const getExcelCategoryOptions = (categories: Category[]) => {
+  const options: { value: string; label: string; code: string }[] = []
+  const visit = (category: Category, parents: string[]) => {
+    if (!category.path || !category.title) {
+      throw new Error('Некорректные данные категорий')
+    }
+    const labels = [...parents, category.title]
+    const code = category.path.split('/').filter(Boolean).pop()
+    if (!code) {
+      throw new Error('Некорректный путь категории')
+    }
+    options.push({ value: category.path, label: labels.join(' / '), code })
+    category.subCategories?.forEach((child) => visit(child, labels))
+  }
+  categories.forEach((category) => visit(category, []))
+  return options
+}
 
 export const EXCEL_FIELDS: { value: StandardExcelField; label: string }[] = [
   { value: 'id', label: 'ID товара' },
@@ -97,15 +121,63 @@ export const isValidExcelColumns = (value: unknown): value is ExcelColumn[] => {
   })
 }
 
+export const isValidExcelCategoryMappings = (
+  value: unknown,
+): value is ExcelCategoryMapping[] => {
+  if (!Array.isArray(value)) {
+    return false
+  }
+  const paths = new Set<string>()
+  return value.every((mapping) => {
+    if (
+      !mapping ||
+      typeof mapping !== 'object' ||
+      typeof mapping.path !== 'string' ||
+      !mapping.path.trim() ||
+      mapping.path !== mapping.path.trim() ||
+      paths.has(mapping.path) ||
+      typeof mapping.value !== 'string' ||
+      !mapping.value.trim()
+    ) {
+      return false
+    }
+    paths.add(mapping.path)
+    return true
+  })
+}
+
+export const isValidExcelConfig = (value: unknown): value is ExcelConfig => {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  const config = value as Partial<ExcelConfig>
+  return (
+    config.id === 'config' &&
+    isValidExcelColumns(config.columns) &&
+    (config.categoryMappings === undefined ||
+      isValidExcelCategoryMappings(config.categoryMappings))
+  )
+}
+
+export const getExcelConfig = async (
+  db: IDBPDatabase<AppDatabase>,
+): Promise<ExcelConfig> => {
+  const config = await db.get(EXCEL_STORE_NAME, 'config')
+  if (!config) {
+    return {
+      id: 'config',
+      columns: DEFAULT_EXCEL_COLUMNS.map((column) => ({ ...column })),
+      categoryMappings: [],
+    }
+  }
+  if (!isValidExcelConfig(config)) {
+    throw new Error('Некорректная конфигурация Excel')
+  }
+  return config
+}
+
 export const getExcelColumns = async (
   db: IDBPDatabase<AppDatabase>,
 ): Promise<ExcelColumn[]> => {
-  const config = await db.get(EXCEL_STORE_NAME, 'config')
-  if (!config) {
-    return DEFAULT_EXCEL_COLUMNS.map((column) => ({ ...column }))
-  }
-  if (!isValidExcelColumns(config.columns)) {
-    throw new Error('Некорректная конфигурация Excel')
-  }
-  return config.columns
+  return (await getExcelConfig(db)).columns
 }

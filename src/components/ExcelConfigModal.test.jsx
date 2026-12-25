@@ -31,6 +31,7 @@ jest.mock('antd', () => {
     Select: component('select'),
     Spin: component('spin'),
     Switch: component('switch'),
+    Tabs: component('tabs'),
     Tooltip: component('tooltip'),
     Typography: component('typography'),
   }
@@ -73,11 +74,25 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
     upgrade(database) {
       database.createObjectStore('products', { keyPath: 'id' })
       database.createObjectStore('excel', { keyPath: 'id' })
+      database.createObjectStore('categories', { keyPath: 'id' })
     },
   })
   await db.put('products', {
     id: '1',
     details: [{ name: 'Материал', value: 'Сталь' }],
+  })
+  await db.put('categories', {
+    id: 'pistols',
+    title: 'Пистолеты',
+    path: '/category/pistols',
+    subCategories: [
+      {
+        id: 'gas',
+        title: 'Газовые',
+        path: '/category/pistols/gas',
+        subCategories: [],
+      },
+    ],
   })
   await db.put('excel', {
     id: 'config',
@@ -331,6 +346,36 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
       true,
     )
     await act(async () => {
+      Array.from(document.querySelectorAll('[role="tab"]'))
+        .find((tab) => tab.textContent === 'Категории')
+        .click()
+      await wait()
+    })
+    await act(async () => {
+      Array.from(document.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Добавить категорию')
+        .click()
+      await wait()
+    })
+    await selectOption('Категория в базе 1', 'Пистолеты / Газовые')
+    const categoryName = document.querySelector(
+      '[aria-label="Имя категории в Excel 1"]',
+    )
+    expect(categoryName.value).toBe('gas')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      ).set.call(categoryName, 'pistols-gas')
+      categoryName.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      Array.from(document.querySelectorAll('[role="tab"]'))
+        .find((tab) => tab.textContent === 'Таблица')
+        .click()
+      await wait()
+    })
+    await act(async () => {
       form.dispatchEvent(
         new Event('submit', { bubbles: true, cancelable: true }),
       )
@@ -349,6 +394,9 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
           width: 7,
         },
         { name: 'Код', field: 'id', searchValue: '.jpg', width: 5 },
+      ],
+      categoryMappings: [
+        { path: '/category/pistols/gas', value: 'pistols-gas' },
       ],
     })
     const saved = await db.get('excel', 'config')
@@ -387,6 +435,25 @@ test('opens Excel settings, edits a column and saves it to IndexedDB', async () 
     expect(formattingButtons()[2].classList.contains('ant-btn-primary')).toBe(
       true,
     )
+    await act(async () => {
+      Array.from(document.querySelectorAll('[role="tab"]'))
+        .find((tab) => tab.textContent === 'Категории')
+        .click()
+      await wait()
+    })
+    expect(
+      document.querySelector('[aria-label="Имя категории в Excel 1"]').value,
+    ).toBe('pistols-gas')
+    await act(async () => {
+      Array.from(document.querySelectorAll('[role="tab"]'))
+        .find((tab) => tab.textContent === 'Таблица')
+        .click()
+      await wait()
+    })
+    await selectOption('Значение колонки 1', 'Категория')
+    expect(
+      document.querySelector('[aria-label="Информация о категориях Excel"]'),
+    ).not.toBeNull()
   } finally {
     await act(async () => root.unmount())
     container.remove()

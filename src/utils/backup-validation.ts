@@ -1,5 +1,5 @@
 import { BackupFile, ParserConfig, UserConfig } from '../models/types'
-import { isValidExcelColumns } from './excel-config'
+import { isValidExcelConfig } from './excel-config'
 
 const isValidParserConfig = (config: unknown): config is ParserConfig => {
   if (!config || typeof config !== 'object') {
@@ -101,13 +101,7 @@ export const isValidBackup = (value: unknown): value is BackupFile => {
     backup.excel === undefined ||
     (Array.isArray(backup.excel) &&
       backup.excel.length <= 1 &&
-      backup.excel.every(
-        (config) =>
-          config &&
-          typeof config === 'object' &&
-          config.id === 'config' &&
-          isValidExcelColumns(config.columns),
-      ))
+      backup.excel.every(isValidExcelConfig))
   return (
     hasUniqueIds(backup.categories) &&
     hasUniqueIds(backup.products) &&

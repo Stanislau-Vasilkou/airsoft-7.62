@@ -34,7 +34,7 @@ import { queueBackupOperation } from '../../services/backup-settings-service'
 import { loadExportPriceBaseline } from '../../services/export-price-history'
 import { userConfigService } from '../../services/localStorage-service'
 import { createProductsExcelFile } from '../../utils'
-import { getExcelColumns } from '../../utils/excel-config'
+import { getExcelConfig } from '../../utils/excel-config'
 import { ExportRisk, validateExport } from '../../utils/export-risk-validation'
 import { prepareProductsUpdate } from '../../utils/products-update'
 import { ParseProductsProgressModal } from '../ParseProductsProgressModal'
@@ -203,8 +203,8 @@ export const ActionButtonsGroup: FC<Props> = ({
     const categories = [...selectedCategoriesRef.current]
     const config = userConfigService.obtain() || userConfigRef.current
     const data = await getActiveProducts()
-    const columns = await getExcelColumns(db)
-    return { categories, config, data, columns }
+    const excelConfig = await getExcelConfig(db)
+    return { categories, config, data, excelConfig }
   }
 
   const uploadReviewedExport = async (review: ExportReview) => {
@@ -241,8 +241,13 @@ export const ActionButtonsGroup: FC<Props> = ({
     setExportProgress('Подготовка Excel и проверка истории цен...')
     try {
       const snapshot = await getExportSnapshot()
-      const { data, columns, config } = snapshot
-      const workbook = createProductsExcelFile(data, config, columns)
+      const { data, excelConfig, config } = snapshot
+      const workbook = createProductsExcelFile(
+        data,
+        config,
+        excelConfig.columns,
+        excelConfig.categoryMappings,
+      )
       let baseline = null
       let historyIssue: string | null = null
       try {
@@ -426,8 +431,13 @@ export const ActionButtonsGroup: FC<Props> = ({
   const handleExportDataToExcelFile = async () => {
     try {
       const data = await getActiveProducts()
-      const columns = await getExcelColumns(db)
-      const workbook = createProductsExcelFile(data, userConfig, columns)
+      const excelConfig = await getExcelConfig(db)
+      const workbook = createProductsExcelFile(
+        data,
+        userConfig,
+        excelConfig.columns,
+        excelConfig.categoryMappings,
+      )
       XLSX.writeFile(workbook, userConfig.excelFileName + '.xlsx', {
         type: 'array',
         bookType: 'xlsx',

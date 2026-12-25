@@ -44,7 +44,11 @@ const oldBackup = {
   extraField: { preserve: true },
 }
 const newExcel = [
-  { id: 'config', columns: [{ name: 'Новая', field: 'title', width: 3 }] },
+  {
+    id: 'config',
+    columns: [{ name: 'Новая', field: 'title', width: 3 }],
+    categoryMappings: [{ path: '/category/pistols/gas', value: 'pistols-gas' }],
+  },
 ]
 
 beforeEach(() => {

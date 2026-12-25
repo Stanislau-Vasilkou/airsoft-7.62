@@ -5,7 +5,10 @@ import { deleteDB, openDB } from 'idb'
 import * as XLSX from 'xlsx'
 import {
   DEFAULT_EXCEL_COLUMNS,
+  getExcelCategoryOptions,
   getExcelColumns,
+  getExcelConfig,
+  isValidExcelCategoryMappings,
   isValidExcelColumns,
 } from './excel-config'
 import { createProductsExcelFile } from './index'
@@ -131,6 +134,96 @@ test('exports static text and applies plain substring replacements', () => {
   ])
 })
 
+test('maps category by full path before applying column replacements', () => {
+  const columns = [
+    {
+      name: 'Категория',
+      field: 'category',
+      searchValue: 'gas',
+      replaceValue: 'GAS',
+      width: 2,
+    },
+    { name: 'Родитель', field: 'parentCategory', width: 2 },
+    { name: 'Статично', source: 'static', staticValue: 'gas', width: 2 },
+  ]
+  const products = [
+    { ...product, category: 'gas', path: '/category/pistols/gas' },
+    { ...product, id: '2', category: 'gas', path: '/category/rifles/gas' },
+    {
+      ...product,
+      id: '3',
+      category: 'spring',
+      path: '/category/pistols/spring',
+    },
+  ]
+  const mappings = [
+    { path: '/category/pistols/gas', value: 'pistols-gas' },
+    { path: '/category/rifles/gas', value: 'rifles-gas' },
+  ]
+  const workbook = createProductsExcelFile(products, config, columns, mappings)
+  const restored = XLSX.read(
+    XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }),
+    { type: 'array' },
+  )
+  expect(
+    XLSX.utils.sheet_to_json(restored.Sheets.goods, { header: 1 }),
+  ).toEqual([
+    ['Категория', 'Родитель', 'Статично'],
+    ['pistols-GAS', 'Родитель', 'gas'],
+    ['rifles-GAS', 'Родитель', 'gas'],
+    ['spring', 'Родитель', 'gas'],
+  ])
+})
+
+test('builds category selectors with Russian ancestor names and leaf codes', () => {
+  const options = getExcelCategoryOptions([
+    {
+      title: 'Пистолеты',
+      path: '/category/pistols',
+      subCategories: [
+        {
+          title: 'Пистолеты',
+          path: '/category/pistols/pistols',
+          subCategories: [
+            {
+              title: 'Газовые',
+              path: '/category/pistols/pistols/gas',
+              subCategories: [],
+            },
+          ],
+        },
+      ],
+    },
+  ])
+  expect(options).toEqual([
+    { value: '/category/pistols', label: 'Пистолеты', code: 'pistols' },
+    {
+      value: '/category/pistols/pistols',
+      label: 'Пистолеты / Пистолеты',
+      code: 'pistols',
+    },
+    {
+      value: '/category/pistols/pistols/gas',
+      label: 'Пистолеты / Пистолеты / Газовые',
+      code: 'gas',
+    },
+  ])
+})
+
+test.each([
+  [[{ path: '/a', value: ' ' }]],
+  [[{ path: ' ', value: 'name' }]],
+  [
+    [
+      { path: '/a', value: 'one' },
+      { path: '/a', value: 'two' },
+    ],
+  ],
+  [[{ path: '/a', value: 123 }]],
+])('rejects invalid category mappings %j', (mappings) => {
+  expect(isValidExcelCategoryMappings(mappings)).toBe(false)
+})
+
 test('accepts static columns without a database field', () => {
   expect(
     isValidExcelColumns([
@@ -150,6 +243,13 @@ test('loads defaults only if no settings have been saved', async () => {
     const columns = [{ name: 'Код', field: 'id', width: 5 }]
     await db.put('excel', { id: 'config', columns })
     expect(await getExcelColumns(db)).toEqual(columns)
+    expect(await getExcelConfig(db)).toEqual({ id: 'config', columns })
+    await db.put('excel', {
+      id: 'config',
+      columns,
+      categoryMappings: [{ path: '/a', value: '' }],
+    })
+    await expect(getExcelConfig(db)).rejects.toThrow()
     await db.put('excel', { id: 'config', columns: [] })
     await expect(getExcelColumns(db)).rejects.toThrow()
   } finally {

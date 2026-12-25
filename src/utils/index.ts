@@ -8,6 +8,7 @@ import {
 import {
   BackupFile,
   Category,
+  ExcelCategoryMapping,
   ExcelColumn,
   FlattenCategory,
   Product,
@@ -205,7 +206,11 @@ export const createProductsExcelFile = (
     excelSheetName,
   }: Pick<UserConfig, 'exchangeRate' | 'deliveryRate' | 'excelSheetName'>,
   columns: ExcelColumn[],
+  categoryMappings: ExcelCategoryMapping[] = [],
 ) => {
+  const categoryValues = new Map(
+    categoryMappings.map(({ path, value }) => [path, value]),
+  )
   const excelData = data.map((product) => {
     const { article, details, price } = product
     const weight = details?.length ? getProductWeight(details) : 1
@@ -242,11 +247,13 @@ export const createProductsExcelFile = (
           case 'deliveryTime':
             value = '3-6 недель'
             break
+          case 'category':
+            value = categoryValues.get(product.path) ?? product.category
+            break
           case 'id':
           case 'article':
           case 'title':
           case 'price':
-          case 'category':
           case 'parentCategory':
           case 'path':
           case 'image':

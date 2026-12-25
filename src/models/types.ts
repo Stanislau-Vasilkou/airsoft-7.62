@@ -84,9 +84,15 @@ export type ExcelColumn = ExcelColumnBase &
     | { source: 'static'; field?: ExcelField; staticValue?: string }
   )
 
+export type ExcelCategoryMapping = {
+  path: string
+  value: string
+}
+
 export type ExcelConfig = {
   id: 'config'
   columns: ExcelColumn[]
+  categoryMappings?: ExcelCategoryMapping[]
 }
 
 export type BackupFile = {
